@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.8.2 (2026-11-30)
+
+### Changed
+
+- Refactoring only, no behaviour change: the grant decision of the runtime `hydra:operation` subscriber (`AddHydraOperationsSubscriber`) moved into the new private service `Dmstr\ApiPlatformUtils\Service\OperationGrantChecker` (`isActive()`, `isGranted(Operation $operation, ?object $subject = null)`), which the subscriber delegates to (preparation for issue #21). Service IDs, configuration keys, parameters, the `Vary: Authorization` header, the fail-closed rule and the emitted `hydra:operation` entries are unchanged.
+- `AddHydraOperationsSubscriber` keeps its four constructor arguments and gains an optional fifth `?OperationGrantChecker $grantChecker`; without it the subscriber builds a checker from arguments three and four, with it the given checker wins.
+- In `config/services.yaml` the optional reference to `api_platform.security.resource_access_checker` and the parameter `dmstr_api_platform_utils.hydra_operations.filter_operations_by_security` moved from the subscriber definition to the checker definition; only consumers that override the subscriber arguments `$resourceAccessChecker` or `$filterOperationsBySecurity` in their own container config need to move that override to `OperationGrantChecker`.
+
 ## 0.8.1 (2026-11-26)
 
 ### Changed
@@ -85,3 +93,5 @@
 ## 0.3.1 and earlier
 
 See git history.
+
+<!-- - revised 2026-11-30 (release 0.8.2) -->

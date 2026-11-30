@@ -8,6 +8,7 @@ namespace Dmstr\ApiPlatformUtils\EventSubscriber;
 use ApiPlatform\Metadata\HttpOperation;
 use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
 use ApiPlatform\Metadata\ResourceAccessCheckerInterface;
+use Dmstr\ApiPlatformUtils\Service\OperationGrantChecker;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -25,21 +26,26 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * {@see \Dmstr\ApiPlatformUtils\Metadata\CustomAction}) plays no part here,
  * marked and unmarked operations are listed alike.
  *
- * When filtering is enabled (default) and API Platform's ResourceAccessChecker
- * is available, operations whose `security` expression does not grant access
- * to the current token are omitted — the server advertises only what the
- * current user may actually execute (HATEOAS). Operations without a `security`
- * expression stay visible. Responses become user-dependent, so a
- * `Vary: Authorization` header is emitted whenever filtering is active.
+ * Operations the current token may not execute are omitted — the server
+ * advertises only what the current user may actually execute (HATEOAS). The
+ * grant decision is delegated to
+ * {@see \Dmstr\ApiPlatformUtils\Service\OperationGrantChecker}. Responses
+ * become user-dependent, so a `Vary: Authorization` header is emitted whenever
+ * the checker is active.
  */
 final class AddHydraOperationsSubscriber implements EventSubscriberInterface
 {
+    private readonly OperationGrantChecker $grantChecker;
+
     public function __construct(
         private readonly ResourceMetadataCollectionFactoryInterface $resourceMetadataFactory,
         private readonly string $apiPrefix = '/api',
-        private readonly ?ResourceAccessCheckerInterface $resourceAccessChecker = null,
-        private readonly bool $filterOperationsBySecurity = true,
+        ?ResourceAccessCheckerInterface $resourceAccessChecker = null,
+        bool $filterOperationsBySecurity = true,
+        ?OperationGrantChecker $grantChecker = null,
     ) {
+        $this->grantChecker = $grantChecker
+            ?? new OperationGrantChecker($resourceAccessChecker, $filterOperationsBySecurity);
     }
 
     public static function getSubscribedEvents(): array
@@ -149,7 +155,7 @@ final class AddHydraOperationsSubscriber implements EventSubscriberInterface
                         continue;
                     }
 
-                    if (!$this->isOperationGranted($op, $subject)) {
+                    if (!$this->grantChecker->isGranted($op, $subject)) {
                         continue;
                     }
 
@@ -216,7 +222,7 @@ final class AddHydraOperationsSubscriber implements EventSubscriberInterface
             // on the current token — mark the response as per-credential for
             // any shared HTTP cache. Also emitted when all operations were
             // filtered out (an empty result is user-dependent information too).
-            if ($this->isFilteringActive()) {
+            if ($this->grantChecker->isActive()) {
                 $vary = $response->getVary();
                 if (!in_array('Authorization', $vary, true)) {
                     $response->setVary(array_merge($vary, ['Authorization']));
@@ -224,47 +230,6 @@ final class AddHydraOperationsSubscriber implements EventSubscriberInterface
             }
         } catch (\Exception $e) {
             // Silently fail - don't break the API
-        }
-    }
-
-    private function isFilteringActive(): bool
-    {
-        return $this->filterOperationsBySecurity && null !== $this->resourceAccessChecker;
-    }
-
-    /**
-     * An operation is advertised when filtering is inactive, when it carries
-     * no security expression (default: allowed), or when the expression
-     * grants access for the current token. Evaluation errors fail closed
-     * (operation hidden) — the actual request would fail anyway.
-     */
-    private function isOperationGranted(HttpOperation $op, ?object $subject): bool
-    {
-        if (!$this->isFilteringActive()) {
-            return true;
-        }
-
-        $security = $op->getSecurity();
-        if (null === $security || '' === (string) $security) {
-            return true;
-        }
-
-        $resourceClass = $op->getClass();
-        if (!$resourceClass) {
-            return true;
-        }
-
-        try {
-            // `object` is always defined (null on collections / when the
-            // loaded entity is not resolvable) so expressions referencing it
-            // evaluate instead of raising an undefined-variable error.
-            return $this->resourceAccessChecker->isGranted(
-                $resourceClass,
-                (string) $security,
-                ['object' => $subject]
-            );
-        } catch (\Throwable) {
-            return false;
         }
     }
 
@@ -307,3 +272,4 @@ final class AddHydraOperationsSubscriber implements EventSubscriberInterface
         };
     }
 }
+// - revised 2026-11-30 (grant decision moved to OperationGrantChecker)

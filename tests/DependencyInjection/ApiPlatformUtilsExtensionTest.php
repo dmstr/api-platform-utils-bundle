@@ -7,11 +7,15 @@ namespace Dmstr\ApiPlatformUtils\Tests\DependencyInjection;
 
 use Dmstr\ApiPlatformUtils\DependencyInjection\ApiPlatformUtilsExtension;
 use Dmstr\ApiPlatformUtils\Doctrine\Orm\Extension\StableOrderExtension;
+use Dmstr\ApiPlatformUtils\EventSubscriber\AddHydraOperationsSubscriber;
 use Dmstr\ApiPlatformUtils\Metadata\AutoOrderResourceMetadataCollectionFactory;
 use Dmstr\ApiPlatformUtils\OpenApi\InvalidDefaultSchemaDecorator;
+use Dmstr\ApiPlatformUtils\Service\OperationGrantChecker;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\DependencyInjection\Reference;
 
 final class ApiPlatformUtilsExtensionTest extends TestCase
 {
@@ -94,6 +98,44 @@ final class ApiPlatformUtilsExtensionTest extends TestCase
         );
     }
 
+    public function testOperationGrantCheckerDefinition(): void
+    {
+        $container = $this->load([self::BASE]);
+
+        self::assertTrue($container->hasDefinition(OperationGrantChecker::class));
+        $definition = $container->getDefinition(OperationGrantChecker::class);
+        self::assertFalse($definition->isPublic());
+
+        $arguments = $definition->getArguments();
+        self::assertArrayHasKey('$resourceAccessChecker', $arguments);
+        $accessChecker = $arguments['$resourceAccessChecker'];
+        self::assertInstanceOf(Reference::class, $accessChecker);
+        self::assertSame('api_platform.security.resource_access_checker', (string) $accessChecker);
+        // `@?` must stay optional: a typo or a hard reference would either
+        // break the container or silently disable filtering.
+        self::assertSame(ContainerInterface::IGNORE_ON_INVALID_REFERENCE, $accessChecker->getInvalidBehavior());
+
+        self::assertArrayHasKey('$filterOperationsBySecurity', $arguments);
+        self::assertSame(
+            '%dmstr_api_platform_utils.hydra_operations.filter_operations_by_security%',
+            $arguments['$filterOperationsBySecurity'],
+        );
+        self::assertTrue($container->hasParameter('dmstr_api_platform_utils.hydra_operations.filter_operations_by_security'));
+    }
+
+    public function testHydraOperationsSubscriberUsesTheSharedGrantChecker(): void
+    {
+        $container = $this->load([self::BASE]);
+
+        $arguments = $container->getDefinition(AddHydraOperationsSubscriber::class)->getArguments();
+
+        self::assertArrayHasKey('$grantChecker', $arguments);
+        self::assertInstanceOf(Reference::class, $arguments['$grantChecker']);
+        self::assertSame(OperationGrantChecker::class, (string) $arguments['$grantChecker']);
+        self::assertArrayNotHasKey('$resourceAccessChecker', $arguments);
+        self::assertArrayNotHasKey('$filterOperationsBySecurity', $arguments);
+    }
+
     /**
      * @param list<array<string, mixed>> $configs
      */
@@ -105,3 +147,5 @@ final class ApiPlatformUtilsExtensionTest extends TestCase
         return $container;
     }
 }
+
+// - revised 2026-11-30 (DI assertions for OperationGrantChecker)
