@@ -47,14 +47,21 @@ services:
         decoration_priority: 10
         tags: ['monolog.logger']
 
+    # Operation Grant Checker: shared grant decision for operations
+    # (security expression of the current token), coupled to
+    # hydra_operations.filter_operations_by_security
+    Dmstr\ApiPlatformUtils\Service\OperationGrantChecker:
+        arguments:
+            # optional — absent without symfony/security-bundle; filtering is skipped then
+            $resourceAccessChecker: '@?api_platform.security.resource_access_checker'
+            $filterOperationsBySecurity: '%dmstr_api_platform_utils.hydra_operations.filter_operations_by_security%'
+
     # Hydra Operations Subscriber
     Dmstr\ApiPlatformUtils\EventSubscriber\AddHydraOperationsSubscriber:
         arguments:
             $resourceMetadataFactory: '@api_platform.metadata.resource.metadata_collection_factory'
             $apiPrefix: '%dmstr_api_platform_utils.hydra_operations.api_prefix%'
-            # optional — absent without symfony/security-bundle; filtering is skipped then
-            $resourceAccessChecker: '@?api_platform.security.resource_access_checker'
-            $filterOperationsBySecurity: '%dmstr_api_platform_utils.hydra_operations.filter_operations_by_security%'
+            $grantChecker: '@Dmstr\ApiPlatformUtils\Service\OperationGrantChecker'
         tags:
             - { name: kernel.event_subscriber }
 
@@ -88,3 +95,5 @@ services:
         autowire: true
         tags:
             - { name: doctrine.event_listener, event: postLoad }
+
+# - revised 2026-11-30 (OperationGrantChecker service)
