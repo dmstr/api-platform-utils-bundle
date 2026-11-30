@@ -5,10 +5,11 @@ declare(strict_types=1);
 
 namespace Dmstr\ApiPlatformUtils\EventSubscriber;
 
-use ApiPlatform\Metadata\CollectionOperationInterface;
 use ApiPlatform\Metadata\HttpOperation;
 use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
 use ApiPlatform\Metadata\Resource\Factory\ResourceNameCollectionFactoryInterface;
+use Dmstr\ApiPlatformUtils\Hydra\DocumentedOperation;
+use Dmstr\ApiPlatformUtils\Hydra\DocumentedOperationMap;
 use Dmstr\ApiPlatformUtils\Metadata\CustomAction;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
@@ -42,6 +43,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
  *    carrier comes from
  *    {@see \Dmstr\ApiPlatformUtils\Metadata\CustomOperationHydraFactory}.
  *    Every other operation gets its own URL, whatever its path depth.
+ *    The positional mapping itself lives in {@see DocumentedOperationMap}.
  *
  * 3. Display labels — every supportedClass whose resource declares
  *    `extraProperties: ['label' => '…']` gets that value as `rdfs:label`.
@@ -56,6 +58,7 @@ final class HydraDocumentationSubscriber implements EventSubscriberInterface
     public function __construct(
         private readonly ResourceNameCollectionFactoryInterface $resourceNameCollectionFactory,
         private readonly ResourceMetadataCollectionFactoryInterface $resourceMetadataFactory,
+        private readonly DocumentedOperationMap $documentedOperationMap,
         private readonly string $apiPrefix = '/api',
     ) {
     }
@@ -91,14 +94,12 @@ final class HydraDocumentationSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $documented = $this->buildDocumentedOperations();
+        // Resolved before anything is touched: the matches refer to
+        // positions in the document as API Platform serialized it.
+        $matches = $this->documentedOperationMap->resolve($data);
         $labels = $this->buildLabels();
-        // How often a class title / Entrypoint property @id has been seen:
-        // the n-th occurrence belongs to the n-th documented ApiResource.
-        $classSeen = [];
-        $propertySeen = [];
 
-        foreach ($data['hydra:supportedClass'] as &$class) {
+        foreach ($data['hydra:supportedClass'] as $classKey => &$class) {
             $classShortName = (string) ($class['hydra:title'] ?? '');
 
             if (isset($labels[$classShortName]) && !isset($class['rdfs:label'])) {
@@ -106,30 +107,20 @@ final class HydraDocumentationSubscriber implements EventSubscriberInterface
             }
 
             if (isset($class['hydra:supportedOperation']) && \is_array($class['hydra:supportedOperation'])) {
-                $classIndex = $classSeen[$classShortName] = ($classSeen[$classShortName] ?? -1) + 1;
-                $this->enrichOperations(
-                    $class['hydra:supportedOperation'],
-                    $documented['class'][$classShortName][$classIndex] ?? [],
-                );
+                $this->enrichOperations($class['hydra:supportedOperation'], $matches->forClass($classKey));
             }
 
             if (isset($class['hydra:supportedProperty']) && \is_array($class['hydra:supportedProperty'])) {
-                foreach ($class['hydra:supportedProperty'] as &$prop) {
+                foreach ($class['hydra:supportedProperty'] as $propertyKey => &$prop) {
                     if (!isset($prop['hydra:property']['hydra:supportedOperation'])
                         || !\is_array($prop['hydra:property']['hydra:supportedOperation'])) {
                         continue;
                     }
 
-                    // API Platform documents operations under Entrypoint
-                    // properties only; anywhere else nothing is paired.
-                    $pairs = [];
-                    if ('Entrypoint' === $classShortName) {
-                        $propId = (string) ($prop['hydra:property']['@id'] ?? '');
-                        $propIndex = $propertySeen[$propId] = ($propertySeen[$propId] ?? -1) + 1;
-                        $pairs = $documented['entrypoint'][$propId][$propIndex] ?? [];
-                    }
-
-                    $this->enrichOperations($prop['hydra:property']['hydra:supportedOperation'], $pairs);
+                    $this->enrichOperations(
+                        $prop['hydra:property']['hydra:supportedOperation'],
+                        $matches->forProperty($classKey, $propertyKey),
+                    );
                 }
                 unset($prop);
             }
@@ -156,115 +147,49 @@ final class HydraDocumentationSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * Renames keys of every documented operation and pairs the n-th one with
-     * the n-th metadata operation documented at the same place.
+     * Renames keys of every documented operation and fills the URL carrier
+     * from the metadata operation it was documented from.
      *
-     * @param array<mixed>                                        $operations
-     * @param list<array{method:string,url:?string,custom:bool}> $pairs
+     * @param array<mixed>                            $operations
+     * @param array<int|string, ?DocumentedOperation> $matches    keyed like `$operations`
      */
-    private function enrichOperations(array &$operations, array $pairs): void
+    private function enrichOperations(array &$operations, array $matches): void
     {
-        $position = 0;
-        foreach ($operations as &$op) {
+        foreach ($operations as $key => &$op) {
             if (!\is_array($op)) {
                 continue;
             }
             $this->renamePrefixedKeys($op);
-            $this->fillUrlCarrier($op, $pairs[$position] ?? null);
-            ++$position;
+            $this->fillUrlCarrier($op, $matches[$key] ?? null);
         }
         unset($op);
     }
 
     /**
      * `$source` is the metadata operation this entry was documented from,
-     * null when the documentation has no counterpart at its position.
-     *
-     * @param array{method:string,url:?string,custom:bool}|null $source
+     * null when the documentation has no counterpart at its position or
+     * the `hydra:method` does not match (see {@see DocumentedOperationMap}).
      */
-    private function fillUrlCarrier(array &$op, ?array $source): void
+    private function fillUrlCarrier(array &$op, ?DocumentedOperation $source): void
     {
         if (isset($op['@id']) || isset($op['hydra:uriTemplate'])) {
             return;
         }
 
-        if (null === $source || $source['custom'] || null === $source['url']) {
+        if (null === $source || CustomAction::isCustomAction($source->operation)) {
             return;
         }
 
-        // Guards against a document that does not have the shape the
-        // normalizer gives it: never fill another operation's URL.
-        if (($op['hydra:method'] ?? null) !== $source['method']) {
+        $url = $this->url($source->operation, $source->resource->getRoutePrefix() ?? '');
+        if (null === $url) {
             return;
         }
 
-        if (str_contains($source['url'], '{')) {
-            $op['hydra:uriTemplate'] = $source['url'];
+        if (str_contains($url, '{')) {
+            $op['hydra:uriTemplate'] = $url;
         } else {
-            $op['@id'] = $source['url'];
+            $op['@id'] = $url;
         }
-    }
-
-    /**
-     * The operations API Platform's Hydra DocumentationNormalizer documents,
-     * in its order: per resource class and ApiResource (without those with
-     * `hideHydraOperation`), the operations of `getOperations()` (without
-     * those with `hideHydraOperation`), POST and collection operations
-     * under the Entrypoint property `#Entrypoint/<lcfirst shortName>`, all
-     * others under the class titled with the shortName. One list per
-     * ApiResource, so the n-th class or property with the same key belongs
-     * to the n-th list; an ApiResource without Entrypoint operations gets
-     * no Entrypoint property and no list.
-     *
-     * @return array{
-     *     class: array<string, list<list<array{method:string,url:?string,custom:bool}>>>,
-     *     entrypoint: array<string, list<list<array{method:string,url:?string,custom:bool}>>>
-     * }
-     */
-    private function buildDocumentedOperations(): array
-    {
-        $out = ['class' => [], 'entrypoint' => []];
-        foreach ($this->resourceNameCollectionFactory->create() as $class) {
-            try {
-                $metadata = $this->resourceMetadataFactory->create($class);
-            } catch (\Throwable) {
-                continue;
-            }
-
-            foreach ($metadata as $resource) {
-                if (true === $resource->getHideHydraOperation()) {
-                    continue;
-                }
-                $shortName = (string) $resource->getShortName();
-                $routePrefix = $resource->getRoutePrefix() ?? '';
-
-                $classOperations = [];
-                $entrypointOperations = [];
-                foreach ($resource->getOperations() ?? [] as $op) {
-                    if (!$op instanceof HttpOperation || true === $op->getHideHydraOperation()) {
-                        continue;
-                    }
-                    $method = $op->getMethod() ?: 'GET';
-                    $source = [
-                        'method' => $method,
-                        'url' => $this->url($op, $routePrefix),
-                        'custom' => CustomAction::isCustomAction($op),
-                    ];
-                    if ('POST' === $method || $op instanceof CollectionOperationInterface) {
-                        $entrypointOperations[] = $source;
-                    } else {
-                        $classOperations[] = $source;
-                    }
-                }
-
-                $out['class'][$shortName][] = $classOperations;
-                if ([] !== $entrypointOperations) {
-                    $out['entrypoint']['#Entrypoint/'.lcfirst($shortName)][] = $entrypointOperations;
-                }
-            }
-        }
-
-        return $out;
     }
 
     /**
@@ -314,3 +239,5 @@ final class HydraDocumentationSubscriber implements EventSubscriberInterface
         return $out;
     }
 }
+
+// - revised 2026-11-30 (positional mapping moved to DocumentedOperationMap)

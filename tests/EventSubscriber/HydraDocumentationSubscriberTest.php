@@ -18,6 +18,7 @@ use ApiPlatform\Metadata\Resource\Factory\ResourceNameCollectionFactoryInterface
 use ApiPlatform\Metadata\Resource\ResourceMetadataCollection;
 use ApiPlatform\Metadata\Resource\ResourceNameCollection;
 use Dmstr\ApiPlatformUtils\EventSubscriber\HydraDocumentationSubscriber;
+use Dmstr\ApiPlatformUtils\Hydra\DocumentedOperationMap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -71,7 +72,7 @@ final class HydraDocumentationSubscriberTest extends TestCase
             new ResourceMetadataCollection(self::RESOURCE_CLASS, [$resource])
         );
 
-        return new HydraDocumentationSubscriber($names, $metadata, '/api');
+        return new HydraDocumentationSubscriber($names, $metadata, new DocumentedOperationMap($names, $metadata), '/api');
     }
 
     /**
@@ -95,7 +96,7 @@ final class HydraDocumentationSubscriberTest extends TestCase
             static fn (string $class): ResourceMetadataCollection => new ResourceMetadataCollection($class, $byClass[$class] ?? [])
         );
 
-        return new HydraDocumentationSubscriber($names, $metadata, '/api');
+        return new HydraDocumentationSubscriber($names, $metadata, new DocumentedOperationMap($names, $metadata), '/api');
     }
 
     /**
@@ -678,3 +679,5 @@ final class HydraDocumentationSubscriberTest extends TestCase
         self::assertSame(['hydra:method' => 'GET'], self::entrypointOperations($data, 0)[0]);
     }
 }
+
+// - revised 2026-11-30 (constructor takes DocumentedOperationMap)

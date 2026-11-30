@@ -65,11 +65,18 @@ services:
         tags:
             - { name: kernel.event_subscriber }
 
+    # Positional map from /api/docs.jsonld entries to metadata operations
+    Dmstr\ApiPlatformUtils\Hydra\DocumentedOperationMap:
+        arguments:
+            $resourceNameCollectionFactory: '@api_platform.metadata.resource.name_collection_factory'
+            $resourceMetadataFactory: '@api_platform.metadata.resource.metadata_collection_factory'
+
     # Hydra Documentation Subscriber (patches /api/docs.jsonld)
     Dmstr\ApiPlatformUtils\EventSubscriber\HydraDocumentationSubscriber:
         arguments:
             $resourceNameCollectionFactory: '@api_platform.metadata.resource.name_collection_factory'
             $resourceMetadataFactory: '@api_platform.metadata.resource.metadata_collection_factory'
+            $documentedOperationMap: '@Dmstr\ApiPlatformUtils\Hydra\DocumentedOperationMap'
             $apiPrefix: '%dmstr_api_platform_utils.hydra_documentation.api_prefix%'
         tags:
             - { name: kernel.event_subscriber }
@@ -97,3 +104,4 @@ services:
             - { name: doctrine.event_listener, event: postLoad }
 
 # - revised 2026-11-30 (OperationGrantChecker service)
+# - revised 2026-11-30 (DocumentedOperationMap service)
