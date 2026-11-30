@@ -6,11 +6,13 @@ declare(strict_types=1);
 namespace Dmstr\ApiPlatformUtils\DependencyInjection;
 
 use ApiPlatform\Doctrine\Orm\Filter\SortFilter;
+use Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentCache;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Extension\Extension;
 use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
+use Symfony\Component\DependencyInjection\Parameter;
 
 /**
  * DependencyInjection extension for API Platform Utils Bundle
@@ -53,6 +55,10 @@ class ApiPlatformUtilsExtension extends Extension
 
         $container->setParameter('dmstr_api_platform_utils.schema_default_cleanup.enabled', $config['schema_default_cleanup']['enabled']);
 
+        $container->setParameter('dmstr_api_platform_utils.openapi.filter_operations_by_security', $config['openapi']['filter_operations_by_security']);
+        $container->setParameter('dmstr_api_platform_utils.openapi.show_object_dependent_operations', $config['openapi']['show_object_dependent_operations']);
+        $container->setParameter('dmstr_api_platform_utils.openapi.cache_lifetime', $config['openapi']['cache_lifetime']);
+
         // Load service definitions
         $loader = new YamlFileLoader($container, new FileLocator(__DIR__ . '/../../config'));
         $loader->load('services.yaml');
@@ -89,6 +95,24 @@ class ApiPlatformUtilsExtension extends Extension
         if ($config['schema_default_cleanup']['enabled']) {
             $loader->load('services_schema_default_cleanup.yaml');
         }
+
+        // On by default: filters the OpenAPI document per caller. Switched
+        // off, none of its services is registered.
+        if ($config['openapi']['filter_operations_by_security']) {
+            $loader->load('services_openapi_filter.yaml');
+
+            if ($config['openapi']['cache_lifetime'] > 0) {
+                // Resolved at runtime: the dumped container receives the
+                // build id as a constructor parameter, it does not exist
+                // while the container is compiled.
+                $container->getDefinition(OpenApiDocumentCache::class)
+                    ->setArgument('$buildId', new Parameter('container.build_id'));
+            } else {
+                // cache disabled: the factory gets no cache collaborator
+                $container->removeDefinition(OpenApiDocumentCache::class);
+                $container->removeDefinition(OpenApiDocumentCache::POOL);
+            }
+        }
     }
 
     public function getAlias(): string
@@ -96,3 +120,6 @@ class ApiPlatformUtilsExtension extends Extension
         return 'dmstr_api_platform_utils';
     }
 }
+
+// - revised 2026-11-30 (openapi section: OpenAPI document filter)
+// - revised 2026-11-30 (openapi.cache_lifetime, OpenAPI document cache)

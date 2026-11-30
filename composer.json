@@ -34,7 +34,16 @@
         "symfony/yaml": "^7.0"
     },
     "require-dev": {
-        "phpunit/phpunit": "^12.0"
+        "phpunit/phpunit": "^12.0|^13.0",
+        "symfony/browser-kit": "^7.0",
+        "symfony/expression-language": "^7.0",
+        "symfony/security-bundle": "^7.0"
+    },
+    "suggest": {
+        "symfony/security-bundle": "Filters the OpenAPI document by operation security expressions and access_control; without it, operations carrying a security expression are hidden",
+        "symfony/expression-language": "Required to evaluate operation security expressions; without it, operations carrying one are hidden from the OpenAPI document",
+        "phpunit/phpunit": "Required for the shipped OpenAPI guard test under src/Test",
+        "symfony/browser-kit": "Required for the shipped OpenAPI guard test under src/Test"
     },
     "autoload": {
         "psr-4": {
