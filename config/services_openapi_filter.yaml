@@ -44,3 +44,35 @@ services:
             $grantSetResolver: '@Dmstr\ApiPlatformUtils\OpenApi\Filter\GrantSetResolver'
             $documentFilter: '@Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentFilter'
             $requestStack: '@request_stack'
+            # absent with openapi.cache_lifetime: 0 (removed by the extension)
+            $documentCache: '@?Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentCache'
+
+    # The bundle's own cache area in the life cycle of the system cache
+    # (cleared by cache:clear, APCu versioned by the container build), the
+    # same way API Platform defines api_platform.cache.openapi.
+    dmstr_api_platform_utils.cache.openapi:
+        parent: cache.system
+        tags: ['cache.pool']
+
+    # Unfiltered document per base_url/spec_version, filtered document per
+    # grant set. $buildId is set by the extension to the runtime parameter
+    # container.build_id (it does not exist at compile time), so a rebuilt
+    # container misses the entries of the previous build, also in the
+    # PhpFiles fallback of cache.system, which is not versioned.
+    Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentCache:
+        arguments:
+            $pool: '@dmstr_api_platform_utils.cache.openapi'
+            $buildId: ~
+            $lifetime: '%dmstr_api_platform_utils.openapi.cache_lifetime%'
+
+    # Cache-Control: private and Vary: Authorization on the per-caller
+    # OpenAPI documentation (api_doc in OpenAPI formats and HTML, Swagger UI
+    # on resource URLs); /docs.jsonld and API responses stay untouched.
+    Dmstr\ApiPlatformUtils\EventListener\OpenApiDocsCacheHeadersListener:
+        tags:
+            - name: kernel.event_listener
+              event: kernel.response
+              method: onKernelResponse
+              priority: !php/const Dmstr\ApiPlatformUtils\EventListener\OpenApiDocsCacheHeadersListener::PRIORITY
+
+# - revised 2026-11-30 (document cache, docs cache headers)

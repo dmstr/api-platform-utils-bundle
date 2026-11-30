@@ -8,6 +8,7 @@ namespace Dmstr\ApiPlatformUtils\OpenApi;
 use ApiPlatform\OpenApi\Factory\OpenApiFactoryInterface;
 use ApiPlatform\OpenApi\OpenApi;
 use Dmstr\ApiPlatformUtils\OpenApi\Filter\GrantSetResolver;
+use Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentCache;
 use Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentFilter;
 use Symfony\Component\HttpFoundation\RequestStack;
 
@@ -27,6 +28,15 @@ use Symfony\Component\HttpFoundation\RequestStack;
  * returned unfiltered: there is no caller to filter for. The request is
  * taken from the request stack, not from `$context`, because Swagger UI's
  * provider calls the factory without a request in the context.
+ *
+ * With an {@see OpenApiDocumentCache} (registered unless
+ * `openapi.cache_lifetime` is 0) the build is cached in two stages: the
+ * user-independent unfiltered document, then the filtered document per
+ * grant set hash. The grant set itself is resolved on every request; only
+ * document builds are cached. The no-request path uses the unfiltered
+ * entry only, which is the same document a request starts from, so it
+ * neither reads nor writes a filtered entry. A context with `filter_tags`
+ * is built uncached.
  */
 final class SecurityFilteredOpenApiFactory implements OpenApiFactoryInterface
 {
@@ -41,18 +51,25 @@ final class SecurityFilteredOpenApiFactory implements OpenApiFactoryInterface
         private readonly GrantSetResolver $grantSetResolver,
         private readonly OpenApiDocumentFilter $documentFilter,
         private readonly RequestStack $requestStack,
+        private readonly ?OpenApiDocumentCache $documentCache = null,
     ) {
     }
 
     public function __invoke(array $context = []): OpenApi
     {
-        $document = ($this->decorated)($context);
+        $build = fn (): OpenApi => ($this->decorated)($context);
+        $document = null !== $this->documentCache ? $this->documentCache->unfiltered($context, $build) : $build();
 
         $request = $this->requestStack->getMainRequest();
         if (null === $request) {
             return $document;
         }
 
-        return $this->documentFilter->filter($document, $this->grantSetResolver->resolve($document, $request));
+        $grantSet = $this->grantSetResolver->resolve($document, $request);
+        $filter = fn (): OpenApi => $this->documentFilter->filter($document, $grantSet);
+
+        return null !== $this->documentCache ? $this->documentCache->filtered($context, $grantSet, $filter) : $filter();
     }
 }
+
+// - revised 2026-11-30 (cache per grant set)

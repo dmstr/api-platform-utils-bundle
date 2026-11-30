@@ -83,6 +83,11 @@ class Configuration implements ConfigurationInterface
                             ->defaultTrue()
                             ->info('List operations whose security expression references object or previous_object (it cannot be decided without the object). false hides them. The access_control check applies to them either way.')
                         ->end()
+                        ->integerNode('cache_lifetime')
+                            ->defaultValue(3600)
+                            ->min(0)
+                            ->info('Seconds the OpenAPI documents are kept in the bundle\'s cache pool (derived from cache.system): the unfiltered document per base_url/spec_version and the filtered document per grant set (never per person). Entries are also invalidated by every container rebuild (container.build_id). 0 disables the cache.')
+                        ->end()
                     ->end()
                 ->end()
 
@@ -206,3 +211,4 @@ class Configuration implements ConfigurationInterface
 }
 
 // - revised 2026-11-30 (openapi section: OpenAPI document filter)
+// - revised 2026-11-30 (openapi.cache_lifetime)

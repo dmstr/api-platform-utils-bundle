@@ -6,13 +6,18 @@ declare(strict_types=1);
 namespace Dmstr\ApiPlatformUtils\Tests\DependencyInjection;
 
 use Dmstr\ApiPlatformUtils\DependencyInjection\ApiPlatformUtilsExtension;
+use Dmstr\ApiPlatformUtils\EventListener\OpenApiDocsCacheHeadersListener;
 use Dmstr\ApiPlatformUtils\OpenApi\Filter\GrantSetResolver;
+use Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentCache;
 use Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentFilter;
 use Dmstr\ApiPlatformUtils\OpenApi\SecurityFilteredOpenApiFactory;
 use Dmstr\ApiPlatformUtils\Service\OperationSecurityEvaluator;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\DependencyInjection\Parameter;
 use Symfony\Component\DependencyInjection\Reference;
 
 final class OpenApiFilterExtensionTest extends TestCase
@@ -24,6 +29,12 @@ final class OpenApiFilterExtensionTest extends TestCase
         GrantSetResolver::class,
         OpenApiDocumentFilter::class,
         SecurityFilteredOpenApiFactory::class,
+    ];
+
+    private const array CACHE_SERVICES = [
+        OpenApiDocumentCache::POOL,
+        OpenApiDocumentCache::class,
+        OpenApiDocsCacheHeadersListener::class,
     ];
 
     public function testFilterIsOnByDefault(): void
@@ -85,6 +96,74 @@ final class OpenApiFilterExtensionTest extends TestCase
         $this->assertOptionalReference('api_platform.router', $resolver->getArgument('$router'));
     }
 
+    public function testCacheAndHeaderServicesAreRegisteredWithTheFilter(): void
+    {
+        $container = $this->load([self::BASE]);
+
+        self::assertSame(3600, $container->getParameter('dmstr_api_platform_utils.openapi.cache_lifetime'));
+        foreach (self::CACHE_SERVICES as $id) {
+            self::assertTrue($container->hasDefinition($id), $id);
+        }
+
+        $pool = $container->getDefinition(OpenApiDocumentCache::POOL);
+        self::assertInstanceOf(ChildDefinition::class, $pool);
+        self::assertSame('cache.system', $pool->getParent());
+        self::assertTrue($pool->hasTag('cache.pool'));
+
+        $cache = $container->getDefinition(OpenApiDocumentCache::class);
+        self::assertSame(OpenApiDocumentCache::POOL, (string) $cache->getArgument('$pool'));
+        self::assertSame('%dmstr_api_platform_utils.openapi.cache_lifetime%', $cache->getArgument('$lifetime'));
+        $buildId = $cache->getArgument('$buildId');
+        self::assertInstanceOf(Parameter::class, $buildId);
+        self::assertSame('container.build_id', (string) $buildId);
+
+        $this->assertOptionalReference(
+            OpenApiDocumentCache::class,
+            $container->getDefinition(SecurityFilteredOpenApiFactory::class)->getArgument('$documentCache'),
+        );
+
+        $listener = $container->getDefinition(OpenApiDocsCacheHeadersListener::class);
+        self::assertSame(
+            [['event' => 'kernel.response', 'method' => 'onKernelResponse', 'priority' => OpenApiDocsCacheHeadersListener::PRIORITY]],
+            $listener->getTag('kernel.event_listener'),
+        );
+    }
+
+    public function testCacheLifetimeIsConfigurable(): void
+    {
+        $container = $this->load([self::BASE + ['openapi' => ['cache_lifetime' => 60]]]);
+
+        self::assertSame(60, $container->getParameter('dmstr_api_platform_utils.openapi.cache_lifetime'));
+        self::assertTrue($container->hasDefinition(OpenApiDocumentCache::class));
+    }
+
+    public function testCacheLifetimeZeroRegistersNoCacheButKeepsTheHeaders(): void
+    {
+        $container = $this->load([self::BASE + ['openapi' => ['cache_lifetime' => 0]]]);
+
+        self::assertSame(0, $container->getParameter('dmstr_api_platform_utils.openapi.cache_lifetime'));
+        self::assertFalse($container->hasDefinition(OpenApiDocumentCache::class));
+        self::assertFalse($container->hasDefinition(OpenApiDocumentCache::POOL));
+        self::assertTrue($container->hasDefinition(SecurityFilteredOpenApiFactory::class));
+        self::assertTrue($container->hasDefinition(OpenApiDocsCacheHeadersListener::class));
+    }
+
+    public function testNegativeCacheLifetimeIsRejected(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        $this->load([self::BASE + ['openapi' => ['cache_lifetime' => -1]]]);
+    }
+
+    public function testFilterOffRegistersNeitherCacheNorHeaderServices(): void
+    {
+        $container = $this->load([self::BASE + ['openapi' => ['filter_operations_by_security' => false]]]);
+
+        foreach (self::CACHE_SERVICES as $id) {
+            self::assertFalse($container->hasDefinition($id), $id);
+        }
+    }
+
     private function assertOptionalReference(string $id, mixed $argument): void
     {
         self::assertInstanceOf(Reference::class, $argument);
@@ -103,3 +182,5 @@ final class OpenApiFilterExtensionTest extends TestCase
         return $container;
     }
 }
+
+// - revised 2026-11-30 (cache per grant set, docs cache headers)
