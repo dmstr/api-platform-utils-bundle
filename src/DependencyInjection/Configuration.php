@@ -71,6 +71,21 @@ class Configuration implements ConfigurationInterface
                     ->end()
                 ->end()
 
+                // OpenAPI document filtered per caller
+                ->arrayNode('openapi')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->booleanNode('filter_operations_by_security')
+                            ->defaultTrue()
+                            ->info('Filter the OpenAPI document (/api/docs.jsonopenapi, Swagger UI) per caller: an operation is listed only if both its security expression and the matching firewall access_control rule allow the current token. Fails closed: operations with a security expression that cannot be evaluated (also without symfony/security-bundle or symfony/expression-language) are hidden. Without a main request (console export) the document stays unfiltered.')
+                        ->end()
+                        ->booleanNode('show_object_dependent_operations')
+                            ->defaultTrue()
+                            ->info('List operations whose security expression references object or previous_object (it cannot be decided without the object). false hides them. The access_control check applies to them either way.')
+                        ->end()
+                    ->end()
+                ->end()
+
                 // Hydra Operations Subscriber
                 ->arrayNode('hydra_operations')
                     ->addDefaultsIfNotSet()
@@ -189,3 +204,5 @@ class Configuration implements ConfigurationInterface
         return $treeBuilder;
     }
 }
+
+// - revised 2026-11-30 (openapi section: OpenAPI document filter)

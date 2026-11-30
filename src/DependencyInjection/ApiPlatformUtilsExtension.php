@@ -53,6 +53,9 @@ class ApiPlatformUtilsExtension extends Extension
 
         $container->setParameter('dmstr_api_platform_utils.schema_default_cleanup.enabled', $config['schema_default_cleanup']['enabled']);
 
+        $container->setParameter('dmstr_api_platform_utils.openapi.filter_operations_by_security', $config['openapi']['filter_operations_by_security']);
+        $container->setParameter('dmstr_api_platform_utils.openapi.show_object_dependent_operations', $config['openapi']['show_object_dependent_operations']);
+
         // Load service definitions
         $loader = new YamlFileLoader($container, new FileLocator(__DIR__ . '/../../config'));
         $loader->load('services.yaml');
@@ -89,6 +92,12 @@ class ApiPlatformUtilsExtension extends Extension
         if ($config['schema_default_cleanup']['enabled']) {
             $loader->load('services_schema_default_cleanup.yaml');
         }
+
+        // On by default: filters the OpenAPI document per caller. Switched
+        // off, none of its services is registered.
+        if ($config['openapi']['filter_operations_by_security']) {
+            $loader->load('services_openapi_filter.yaml');
+        }
     }
 
     public function getAlias(): string
@@ -96,3 +105,5 @@ class ApiPlatformUtilsExtension extends Extension
         return 'dmstr_api_platform_utils';
     }
 }
+
+// - revised 2026-11-30 (openapi section: OpenAPI document filter)

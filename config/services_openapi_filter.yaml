@@ -1,0 +1,46 @@
+# file generated with AI assistance: Claude Code - 2026-11-30 19:54:27 UTC
+
+# Loaded only with openapi.filter_operations_by_security: true (default).
+
+services:
+    _defaults:
+        autowire: false
+        autoconfigure: false
+        public: false
+
+    # Switch-free evaluation of operation security expressions. The access
+    # checker is absent without symfony/security-bundle; the filter then
+    # hides every operation that carries an expression (fail closed).
+    Dmstr\ApiPlatformUtils\Service\OperationSecurityEvaluator:
+        arguments:
+            $resourceAccessChecker: '@?api_platform.security.resource_access_checker'
+
+    # Grant set of the current token: security expressions plus the
+    # firewall's access_control rules (optional: without the security
+    # bundle access_control does not restrict).
+    Dmstr\ApiPlatformUtils\OpenApi\Filter\GrantSetResolver:
+        arguments:
+            $resourceNameCollectionFactory: '@api_platform.metadata.resource.name_collection_factory'
+            $resourceMetadataCollectionFactory: '@api_platform.metadata.resource.metadata_collection_factory'
+            $securityEvaluator: '@Dmstr\ApiPlatformUtils\Service\OperationSecurityEvaluator'
+            $showObjectDependentOperations: '%dmstr_api_platform_utils.openapi.show_object_dependent_operations%'
+            $router: '@?api_platform.router'
+            $accessMap: '@?security.access_map'
+            $accessDecisionManager: '@?security.access.decision_manager'
+            $tokenStorage: '@?security.token_storage'
+
+    # Pure document filter: removes denied operations, prunes schemas and tags.
+    Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentFilter: ~
+
+    # Outermost decorator of the OpenAPI factory, so it sees the paths and
+    # security schemes added by all other decorators (JwtSecurityDecorator
+    # runs at -10).
+    Dmstr\ApiPlatformUtils\OpenApi\SecurityFilteredOpenApiFactory:
+        decorates: 'api_platform.openapi.factory'
+        decoration_priority: !php/const Dmstr\ApiPlatformUtils\OpenApi\SecurityFilteredOpenApiFactory::DECORATION_PRIORITY
+        decoration_on_invalid: ignore
+        arguments:
+            $decorated: '@.inner'
+            $grantSetResolver: '@Dmstr\ApiPlatformUtils\OpenApi\Filter\GrantSetResolver'
+            $documentFilter: '@Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentFilter'
+            $requestStack: '@request_stack'
