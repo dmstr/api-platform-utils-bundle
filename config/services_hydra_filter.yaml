@@ -1,10 +1,27 @@
 # file generated with AI assistance: Claude Code - 2026-11-30 23:18:41 UTC
 
 # Loaded only with discovery.filter_operations_by_security: true (default).
-# Will hold the Hydra documentation filter (/api/docs.jsonld).
+# Filters the Hydra documentation (/api/docs.jsonld) per caller.
 
 services:
     _defaults:
         autowire: false
         autoconfigure: false
         public: false
+
+    # Pure filter: removes the documented operations a caller may not
+    # execute, and the classes left without any. Stateless.
+    Dmstr\ApiPlatformUtils\Hydra\HydraDocumentationFilter: ~
+
+    # kernel.response at -40: after the enrichment of
+    # HydraDocumentationSubscriber (-32), before the docs cache headers
+    # (-1010). One OperationAccessMemo per response, no per-caller state.
+    Dmstr\ApiPlatformUtils\EventListener\HydraDocumentationFilterListener:
+        arguments:
+            $documentedOperationMap: '@Dmstr\ApiPlatformUtils\Hydra\DocumentedOperationMap'
+            $accessDecider: '@Dmstr\ApiPlatformUtils\Service\OperationAccessDecider'
+            $filter: '@Dmstr\ApiPlatformUtils\Hydra\HydraDocumentationFilter'
+        tags:
+            - { name: kernel.event_subscriber }
+
+# - revised 2026-11-30 (Hydra documentation filter services)
