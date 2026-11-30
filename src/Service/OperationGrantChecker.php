@@ -25,13 +25,21 @@ use ApiPlatform\Metadata\ResourceAccessCheckerInterface;
  * Evaluation errors fail closed: any \Throwable raised while evaluating the
  * security expression denies the operation — the actual request would fail
  * anyway.
+ *
+ * The switch-free evaluation itself lives in {@see OperationSecurityEvaluator};
+ * this class only adds the Hydra switch and its fallbacks.
  */
 final class OperationGrantChecker
 {
+    private readonly OperationSecurityEvaluator $evaluator;
+
     public function __construct(
-        private readonly ?ResourceAccessCheckerInterface $resourceAccessChecker = null,
+        ?ResourceAccessCheckerInterface $resourceAccessChecker = null,
         private readonly bool $filterOperationsBySecurity = true,
     ) {
+        // Built internally so the constructor signature and the service
+        // definition stay unchanged.
+        $this->evaluator = new OperationSecurityEvaluator($resourceAccessChecker);
     }
 
     /**
@@ -40,7 +48,7 @@ final class OperationGrantChecker
      */
     public function isActive(): bool
     {
-        return $this->filterOperationsBySecurity && null !== $this->resourceAccessChecker;
+        return $this->filterOperationsBySecurity && $this->evaluator->isAvailable();
     }
 
     /**
@@ -55,27 +63,20 @@ final class OperationGrantChecker
             return true;
         }
 
-        $security = $operation->getSecurity();
-        if (null === $security || '' === (string) $security) {
+        if (!$this->evaluator->hasSecurityExpression($operation)) {
             return true;
         }
 
-        $resourceClass = $operation->getClass();
-        if (!$resourceClass) {
+        // Hydra-specific fallback: an operation without resource class is
+        // advertised (the evaluator itself would deny it).
+        if (!$operation->getClass()) {
             return true;
         }
 
-        try {
-            // `object` is always defined (null on collections / when the
-            // loaded entity is not resolvable) so expressions referencing it
-            // evaluate instead of raising an undefined-variable error.
-            return $this->resourceAccessChecker->isGranted(
-                $resourceClass,
-                (string) $security,
-                ['object' => $subject]
-            );
-        } catch (\Throwable) {
-            return false;
-        }
+        // The subject is passed as `object` whether or not the expression
+        // depends on it; evaluation errors deny.
+        return $this->evaluator->evaluate($operation, $subject)->isGranted();
     }
 }
+
+// - revised 2026-11-30 (delegates to OperationSecurityEvaluator)
