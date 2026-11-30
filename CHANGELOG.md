@@ -2,6 +2,31 @@
 
 # Changelog
 
+## 0.9.0 (2026-11-30)
+
+Part of issue #21 (the filtering of the Hydra documentation `/api/docs.jsonld` stays open).
+
+### Added
+
+- OpenAPI document filtered per caller, on by default (`openapi.filter_operations_by_security: true`): `SecurityFilteredOpenApiFactory` decorates `api_platform.openapi.factory` at `DECORATION_PRIORITY` (`-1000`) and removes every operation the current token could not execute, judged by the operation's `security` expression and the firewall's `access_control` rule for its path and method. Paths without a remaining operation, schemas only hidden operations referenced and unused global tags are removed; `components.securitySchemes` and the global `security` stay for every caller. Paths other decorators add without an API Platform operation are decided by `access_control` alone, webhooks by their `security` expression only. Without a main request (`api:openapi:export`) the document stays unfiltered.
+- `openapi.show_object_dependent_operations` (default `true`): operations whose expression references `object` or `previous_object` are listed; `false` hides them. Expressions with other variables such as `request` are hidden for every caller.
+- `openapi.cache_lifetime` (default `3600`, `0` disables): the unfiltered document per base URL and spec version and the filtered document per grant set are cached in the pool `dmstr_api_platform_utils.cache.openapi` (derived from `cache.system`), keyed by the container build id; requests with `filter_tags` bypass the cache.
+- `Cache-Control: private` (without `public` and `s-maxage`) and `Vary: Authorization` on the OpenAPI and HTML responses of `/api/docs` and on Swagger UI rendered for a resource URL. `/api/docs.jsonld` is unchanged.
+- `SwaggerUiPreselectionProcessor` decorates `api_platform.swagger_ui.processor`: Swagger UI on a resource URL whose operation the filtered document hides, although the request is allowed, renders without a pre-selected operation instead of API Platform's 500 ("The operation … cannot be found in the Swagger specification").
+- OpenAPI guard test for apps under `Dmstr\ApiPlatformUtils\Test` (`OpenApiGuardTestCase`, `OpenApiGuardTrait`): per configured caller it reads the OpenAPI document and calls every documented operation; 403 is a `forbidden` violation, 500 or above a `server error` violation. Only GET by default; writing methods are an explicit opt-in and run as real requests with all side effects (database writes, messages, mails, external calls).
+- New dev requirements `symfony/security-bundle`, `symfony/expression-language`, `symfony/browser-kit`, PHPUnit `^12.0|^13.0`; `suggest` names `symfony/security-bundle` and `symfony/expression-language` for the filter and `phpunit/phpunit` and `symfony/browser-kit` for the guard test.
+- Kernel tests with a real firewall (`tests/Kernel/SecurityTestKernel.php`) cover callers, path mapping, decorator order, object-dependent operations, pruning, cache, headers, the console export and Swagger UI.
+
+### Changed
+
+- Consumer action: anonymous and low-privilege clients that read the OpenAPI document see fewer operations. A client that takes operation input schemas from the document anonymously gets less or nothing; send the token with that request, or switch the filter off.
+- Consumer action: apps without `symfony/security-bundle` (or without `symfony/expression-language`) lose every operation that carries a `security` expression from the document until they switch the filter off.
+- Consumer action: apps with their own decorators of `api_platform.openapi.factory` must register them at a priority above `-1000`; a decorator further outside bypasses the filter.
+- The OpenAPI and Swagger UI responses of `/api/docs` are no longer `public` or shared-cacheable, even with `api_platform.http_cache.public: true`.
+- To keep the previous behaviour: `openapi.filter_operations_by_security: false` leaves the document unchanged, registers none of the filter's services and changes no response header.
+- Refactoring, no behaviour change for Hydra: the evaluation of a `security` expression moved from `OperationGrantChecker` into the new switch-free `Dmstr\ApiPlatformUtils\Service\OperationSecurityEvaluator` (enum `OperationSecurityDecision`); `OperationGrantChecker` delegates to it under its own switch, the OpenAPI filter uses it directly. Constructor, service definition and the `hydra:operation` output are unchanged.
+- Verified on API Platform 4.x; `^3.0` is allowed by the version constraint but untested.
+
 ## 0.8.2 (2026-11-30)
 
 ### Changed
@@ -95,3 +120,4 @@
 See git history.
 
 <!-- - revised 2026-11-30 (release 0.8.2) -->
+<!-- - revised 2026-11-30 (release 0.9.0: OpenAPI filter, guard test) -->

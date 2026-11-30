@@ -16,6 +16,7 @@ Generic helpers for API Platform projects.
 - Generated sort parameters, default sort and a stable-pagination tie-breaker (`auto_order`, `#[AutoOrder]`, `stable_order`)
 - Relation label (`x-label-property`) in input and output schemas, and embedded in collection responses (`relation_labels`)
 - Custom actions announced as `schema:Action` in the Hydra documentation, opted in per operation (`custom_action`)
+- OpenAPI document filtered per caller by operation `security` and `access_control` (`openapi`), plus a guard test for apps (`Dmstr\ApiPlatformUtils\Test`)
 
 ## Hydra operations (`hydra:operation`)
 
@@ -54,6 +55,128 @@ dmstr_api_platform_utils:
 ### HTTP caching
 
 With filtering active, item and collection responses become **user-dependent**: the subscriber emits `Vary: Authorization` so shared HTTP caches never serve one user's operation set to another. The static `/api/docs.jsonld` stays role-independent and cacheable. If your stack caches API responses in a reverse proxy, verify it honors `Vary` — otherwise exclude these responses from caching.
+
+## OpenAPI document filtered per caller (`openapi`)
+
+`SecurityFilteredOpenApiFactory` decorates `api_platform.openapi.factory` and removes from the OpenAPI document (`/api/docs.jsonopenapi`, `/api/docs.json`, `/api/docs.yamlopenapi`, Swagger UI) every operation the current caller could not execute. A client, a generated SDK or a person reading Swagger UI sees what they may call, not every operation of the API.
+
+An operation stays in the document only if both of these allow the current token:
+
+- the operation's `security` expression, evaluated with `object = null` like in the Hydra filter above. No expression: no restriction. An evaluation error or an unparsable expression hides the operation (fail closed);
+- the firewall's `access_control` rule for the operation's path and method, decided the way Symfony's `AccessListener` decides it: the first matching rule wins, a rule without roles allows, otherwise the access decision manager decides the rule's attributes for the current token (a `NullToken` for an anonymous caller).
+
+Configuration (defaults shown):
+
+```yaml
+dmstr_api_platform_utils:
+    openapi:
+        # false: document, services and response headers as without this bundle
+        filter_operations_by_security: true
+        # list operations whose expression needs the object (object, previous_object)
+        show_object_dependent_operations: true
+        # seconds a built document is cached; 0 disables the cache
+        cache_lifetime: 3600
+```
+
+### What each caller sees
+
+- **Anonymous**: only the operations an anonymous request may execute. Operations behind `access_control` roles or behind an expression such as `is_granted('ROLE_USER')` are gone. Clients that read the document anonymously, for example to take operation input schemas from it before the user logs in, get fewer operations or none; send the user's token with that request, or switch the filter off.
+- **Authenticated callers**: every operation their roles and permissions allow, no more. Two callers with the same decisions get the same document.
+- **Paths**: a path without a remaining operation disappears; on a path with several methods each method is decided on its own. Paths that another decorator adds without an API Platform operation behind them are decided by `access_control` alone.
+- **Schemas and tags**: `components.schemas` that only hidden operations referenced are removed (transitively via `$ref`), a schema still referenced by a visible operation stays. The global `tags` list keeps only tags of remaining operations, configured tags included. The short name of a fully hidden resource therefore appears nowhere in the caller's document.
+- **For everyone**: `components.securitySchemes` and the global `security` requirement are never removed, also when no operation remains, so Swagger UI can still offer the login.
+- **Webhooks**: decided by their `security` expression only; `access_control` does not apply to a request the API sends.
+
+The console has no caller: without a main request (`api:openapi:export`, a factory call from a command) the document is returned unfiltered.
+
+### Object-dependent operations
+
+An expression that references `object` or `previous_object` cannot be decided without the object, which a document does not have. `show_object_dependent_operations` decides instead: `true` (default) lists them, `false` hides them for every caller. `access_control` applies to them either way. Detecting object dependency needs API Platform's Symfony `ResourceAccessChecker`; with another access checker every expression is evaluated with `object = null`, and an object-dependent one usually fails and is hidden.
+
+Expressions with other variables than the object, such as `request`, cannot be evaluated without a request for the operation and are hidden for every caller.
+
+### Without security component or expression language
+
+- Without `symfony/security-bundle` there is no access checker and no `access_control`: operations carrying a `security` expression are hidden, all others stay.
+- Without `symfony/expression-language` expressions cannot be evaluated: operations carrying one are hidden.
+
+Apps in this situation that want the complete document switch the filter off.
+
+### Cache and response headers
+
+Building a document costs time, so `OpenApiDocumentCache` keeps two stages in the pool `dmstr_api_platform_utils.cache.openapi` (derived from `cache.system`): the unfiltered document per base URL and spec version, and the filtered document per grant set, the set of decisions for the caller. The key never names a person; it contains the container build id, so a rebuilt container (a deploy, a changed `access_control`, changed resources) never serves documents of the previous build. `cache_lifetime` bounds an entry (default 3600 seconds, `0` disables the cache). The grant set itself is resolved on every request. Requests with `filter_tags` are built without the cache.
+
+The document now depends on the `Authorization` header, so `OpenApiDocsCacheHeadersListener` forces `Cache-Control: private` (removes `public` and `s-maxage`, also when `api_platform.http_cache` sets them) and adds `Vary: Authorization` on the OpenAPI and HTML formats of `/api/docs` and on Swagger UI rendered for a resource URL. `/api/docs.jsonld` keeps its headers.
+
+### Swagger UI on resource URLs
+
+API Platform answers an HTML request on a resource URL with Swagger UI and pre-selects the requested operation; it fails with a 500 when that operation is missing from the document. Operations the caller may not execute never get there (API Platform's access checker or the firewall answers 401/403 first). For an operation the document hides although the request is allowed (an expression with `request`, an object-dependent one with `show_object_dependent_operations: false`), `SwaggerUiPreselectionProcessor` renders Swagger UI with the caller's document and without a pre-selected operation.
+
+### Your own OpenAPI decorators
+
+The filter must run last to see the final document. It is registered at `SecurityFilteredOpenApiFactory::DECORATION_PRIORITY` (`-1000`); an app's own decorators of `api_platform.openapi.factory` (a JWT security decorator at `-10`, for example) must use a higher priority. A decorator registered further outside bypasses the filter: paths it adds stay visible to everyone, and operations it changes are not re-checked.
+
+### Limits
+
+- `access_control` is matched against a synthetic request: the document path with every `{placeholder}` replaced by `00000000-0000-4000-8000-000000000000`, the operation's method, and host, port, scheme and client IP of the real request. Matchers on route attributes or request conditions do not match it like the real request; a path regex that accepts only a certain id format is tested with the dummy UUID; voters that inspect the subject see the synthetic request.
+- Voters that depend on runtime data (time, database) are asked on every request, but a cached document is rebuilt only when a decision, the build or the lifetime changes.
+- `/api/docs.jsonld`, the Hydra entrypoint and the JSON-LD contexts are not filtered yet; `/api/docs.jsonld` stays role-independent (see above).
+- Verified on API Platform 4.x; `^3.0` is allowed by the version constraint but untested.
+
+To switch it off:
+
+```yaml
+dmstr_api_platform_utils:
+    openapi:
+        filter_operations_by_security: false
+```
+
+The document is then unchanged, none of the filter's services is registered and no response header is changed.
+
+### Guard test for apps (`Dmstr\ApiPlatformUtils\Test`)
+
+The filter promises that a caller can execute what the document lists. The guard test checks that promise in the app's own test suite: per caller it fetches `/api/docs.jsonopenapi` and calls every documented operation. Requires `phpunit/phpunit` and `symfony/browser-kit` as dev dependencies of the app.
+
+```php
+use Dmstr\ApiPlatformUtils\Test\OpenApiGuardTestCase;
+
+final class OpenApiGuardTest extends OpenApiGuardTestCase
+{
+    protected function openApiGuardCallers(): array
+    {
+        return [
+            'anonymous' => [],
+            'editor' => ['HTTP_AUTHORIZATION' => 'Bearer ' . self::editorToken()],
+        ];
+    }
+
+    protected function openApiGuardExclusions(): array
+    {
+        return ['GET /api/reports/{id}/download', '* /api/legacy'];
+    }
+}
+```
+
+Or use `OpenApiGuardTrait` in an existing `WebTestCase` and call `assertOpenApiGuard()` (or `runOpenApiGuard()` for the report without assertion).
+
+Options (methods to override):
+
+- `openApiGuardCallers()` (required): caller name => server parameters, `[]` is anonymous.
+- `openApiGuardReadingMethods()`: default `['GET']`, `HEAD` may be added.
+- `openApiGuardWritingMethods()`: default none; see the warning below.
+- `openApiGuardRequestBody()`: body of writing requests, default `{}`.
+- `openApiGuardExclusions()`: `'METHOD /path/template'` as documented, or `'* /path'` for every method; they apply to all callers.
+- `openApiGuardPlaceholderFiller()`: values for path placeholders, default a UUID that no fixture is expected to use (`PathPlaceholderFiller` maps names or name patterns to values).
+
+Status rules:
+
+- 403 on a documented operation is a `forbidden` violation; any status of 500 or above is a `server error` violation. There is no tolerance switch: exclude the operation instead.
+- 401, 404, 400, 405, 415 and 422 are fine. 401 is never a violation, so an expired test token shows only as a skipped caller or as 401 calls.
+- A caller who gets 401 or 403 on the document itself is skipped (`skippedCallers()`); any other failure to read the document is a `document unavailable` violation.
+
+Limits: `servers` are ignored, query and header parameters are not filled, exclusions and placeholder values apply to all callers.
+
+**Warning:** the guard sends real requests to the app's test kernel. With writing methods opted in it sends POST, PUT, PATCH and DELETE to every documented operation for every caller, with all their side effects: database writes, messages, mails, calls to external services. Opt in only against a disposable test database and with external services stubbed.
 
 ## Custom actions (`custom_action`)
 
@@ -216,3 +339,5 @@ dmstr_api_platform_utils:
 ## License
 
 MIT © diemeisterei GmbH
+
+<!-- - revised 2026-11-30 (OpenAPI filter, guard test) -->
