@@ -13,6 +13,12 @@ use Symfony\Component\Config\Definition\ConfigurationInterface;
  */
 class Configuration implements ConfigurationInterface
 {
+    /**
+     * Deprecation of the openapi.* aliases of the discovery switches,
+     * triggered only for a key that is set after all configs are merged.
+     */
+    public const string OPENAPI_ALIAS_DEPRECATION = 'The "%node%" option under "%path%" is deprecated, use "dmstr_api_platform_utils.discovery.%node%" instead; it will be removed in 0.12.0.';
+
     public function getConfigTreeBuilder(): TreeBuilder
     {
         $treeBuilder = new TreeBuilder('dmstr_api_platform_utils');
@@ -71,17 +77,36 @@ class Configuration implements ConfigurationInterface
                     ->end()
                 ->end()
 
-                // OpenAPI document filtered per caller
+                // Discovery documents filtered per caller: OpenAPI document,
+                // Hydra documentation and API entrypoint, switched together.
+                // The booleans carry no default value so that an unset key
+                // stays absent after the merge (ApiPlatformUtilsExtension
+                // resolves discovery ?? openapi ?? true); the default is
+                // stated in info() for config:dump-reference.
+                ->arrayNode('discovery')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->booleanNode('filter_operations_by_security')
+                            ->info('Default: true. Filter the discovery documents per caller: the OpenAPI document (/api/docs.jsonopenapi, Swagger UI), the Hydra documentation (/api/docs.jsonld) and the API entrypoint (/api). An operation is listed only if both its security expression and the matching firewall access_control rule allow the current token. Fails closed: operations with a security expression that cannot be evaluated (also without symfony/security-bundle or symfony/expression-language) are hidden. Without a main request (console export) the documents stay unfiltered. Decides at container build time which services are registered, so an environment variable is rejected.')
+                        ->end()
+                        ->booleanNode('show_object_dependent_operations')
+                            ->info('Default: true. List operations whose security expression references object or previous_object (it cannot be decided without the object). false hides them. The access_control check applies to them either way. Read at runtime, an environment variable is allowed.')
+                        ->end()
+                    ->end()
+                ->end()
+
+                // OpenAPI document cache, plus the deprecated aliases of the
+                // discovery switches
                 ->arrayNode('openapi')
                     ->addDefaultsIfNotSet()
                     ->children()
                         ->booleanNode('filter_operations_by_security')
-                            ->defaultTrue()
-                            ->info('Filter the OpenAPI document (/api/docs.jsonopenapi, Swagger UI) per caller: an operation is listed only if both its security expression and the matching firewall access_control rule allow the current token. Fails closed: operations with a security expression that cannot be evaluated (also without symfony/security-bundle or symfony/expression-language) are hidden. Without a main request (console export) the document stays unfiltered.')
+                            ->setDeprecated('dmstr/api-platform-utils-bundle', '0.10.0', self::OPENAPI_ALIAS_DEPRECATION)
+                            ->info('Deprecated alias of discovery.filter_operations_by_security (default: true), removed in 0.12.0. Setting both keys to different values fails the container build.')
                         ->end()
                         ->booleanNode('show_object_dependent_operations')
-                            ->defaultTrue()
-                            ->info('List operations whose security expression references object or previous_object (it cannot be decided without the object). false hides them. The access_control check applies to them either way.')
+                            ->setDeprecated('dmstr/api-platform-utils-bundle', '0.10.0', self::OPENAPI_ALIAS_DEPRECATION)
+                            ->info('Deprecated alias of discovery.show_object_dependent_operations (default: true), removed in 0.12.0. Setting both keys to values that cannot be proven equal at build time fails the container build.')
                         ->end()
                         ->integerNode('cache_lifetime')
                             ->defaultValue(3600)
@@ -212,3 +237,4 @@ class Configuration implements ConfigurationInterface
 
 // - revised 2026-11-30 (openapi section: OpenAPI document filter)
 // - revised 2026-11-30 (openapi.cache_lifetime)
+// - revised 2026-11-30 (discovery section, deprecated openapi aliases without default values)

@@ -55,8 +55,13 @@ class ApiPlatformUtilsExtension extends Extension
 
         $container->setParameter('dmstr_api_platform_utils.schema_default_cleanup.enabled', $config['schema_default_cleanup']['enabled']);
 
-        $container->setParameter('dmstr_api_platform_utils.openapi.filter_operations_by_security', $config['openapi']['filter_operations_by_security']);
-        $container->setParameter('dmstr_api_platform_utils.openapi.show_object_dependent_operations', $config['openapi']['show_object_dependent_operations']);
+        $filterOperationsBySecurity = $this->resolveFilterOperationsBySecurity($config);
+        $showObjectDependentOperations = $this->resolveShowObjectDependentOperations($config, $container);
+        $container->setParameter('dmstr_api_platform_utils.discovery.filter_operations_by_security', $filterOperationsBySecurity);
+        $container->setParameter('dmstr_api_platform_utils.discovery.show_object_dependent_operations', $showObjectDependentOperations);
+        // kept for 0.9.0 consumers, holding the effective values
+        $container->setParameter('dmstr_api_platform_utils.openapi.filter_operations_by_security', $filterOperationsBySecurity);
+        $container->setParameter('dmstr_api_platform_utils.openapi.show_object_dependent_operations', $showObjectDependentOperations);
         $container->setParameter('dmstr_api_platform_utils.openapi.cache_lifetime', $config['openapi']['cache_lifetime']);
 
         // Load service definitions
@@ -96,10 +101,14 @@ class ApiPlatformUtilsExtension extends Extension
             $loader->load('services_schema_default_cleanup.yaml');
         }
 
-        // On by default: filters the OpenAPI document per caller. Switched
-        // off, none of its services is registered.
-        if ($config['openapi']['filter_operations_by_security']) {
+        // On by default: filters the discovery documents (OpenAPI document,
+        // Hydra documentation, entrypoint) per caller. Switched off, none of
+        // their services is registered.
+        if ($filterOperationsBySecurity) {
+            $loader->load('services_discovery_filter.yaml');
             $loader->load('services_openapi_filter.yaml');
+            $loader->load('services_hydra_filter.yaml');
+            $loader->load('services_entrypoint_filter.yaml');
 
             if ($config['openapi']['cache_lifetime'] > 0) {
                 // Resolved at runtime: the dumped container receives the
@@ -115,6 +124,75 @@ class ApiPlatformUtilsExtension extends Extension
         }
     }
 
+    /**
+     * Effective discovery.filter_operations_by_security: discovery ?? openapi
+     * (deprecated alias) ?? true. The switch decides at build time which
+     * services are registered, so an env placeholder (a string in a boolean
+     * node) could never take effect and fails the build.
+     *
+     * @param array<string, mixed> $config
+     */
+    private function resolveFilterOperationsBySecurity(array $config): bool
+    {
+        $key = 'filter_operations_by_security';
+        foreach (['discovery', 'openapi'] as $section) {
+            if (\array_key_exists($key, $config[$section]) && !\is_bool($config[$section][$key])) {
+                throw new InvalidConfigurationException(\sprintf('"%s" cannot be set from an environment variable or another runtime value: it decides at container build time which services are registered, a runtime value would never take effect. Set it to true or false.', self::path($section, $key)));
+            }
+        }
+
+        $new = $config['discovery'][$key] ?? null;
+        $old = $config['openapi'][$key] ?? null;
+        if (null !== $new && null !== $old && $new !== $old) {
+            throw self::contradiction($key, $old, $new);
+        }
+
+        return $new ?? $old ?? true;
+    }
+
+    /**
+     * Effective discovery.show_object_dependent_operations: discovery ??
+     * openapi (deprecated alias) ?? true. A runtime parameter, so an env
+     * placeholder is allowed. When both keys are set they must be provably
+     * equal at build time: identical literals or identical placeholders.
+     *
+     * @param array<string, mixed> $config
+     */
+    private function resolveShowObjectDependentOperations(array $config, ContainerBuilder $container): bool|string
+    {
+        $key = 'show_object_dependent_operations';
+        $new = $config['discovery'][$key] ?? null;
+        $old = $config['openapi'][$key] ?? null;
+        if (null !== $new && null !== $old && $new !== $old) {
+            if (\is_bool($new) && \is_bool($old)) {
+                throw self::contradiction($key, $old, $new);
+            }
+
+            throw new InvalidConfigurationException(\sprintf('Ambiguous configuration: "%s" (deprecated) is %s and "%s" is %s; with an environment variable involved they cannot be proven equal at container build time. Set only "%s".', self::path('openapi', $key), self::describe($old, $container), self::path('discovery', $key), self::describe($new, $container), self::path('discovery', $key)));
+        }
+
+        return $new ?? $old ?? true;
+    }
+
+    private static function contradiction(string $key, bool $old, bool $new): InvalidConfigurationException
+    {
+        return new InvalidConfigurationException(\sprintf('Contradictory configuration: "%s" (deprecated) is %s, but "%s" is %s. Set only "%s".', self::path('openapi', $key), var_export($old, true), self::path('discovery', $key), var_export($new, true), self::path('discovery', $key)));
+    }
+
+    private static function path(string $section, string $key): string
+    {
+        return 'dmstr_api_platform_utils.' . $section . '.' . $key;
+    }
+
+    private static function describe(bool|string $value, ContainerBuilder $container): string
+    {
+        if (\is_bool($value)) {
+            return var_export($value, true);
+        }
+
+        return '"' . $container->resolveEnvPlaceholders($value, '%%env(%s)%%') . '"';
+    }
+
     public function getAlias(): string
     {
         return 'dmstr_api_platform_utils';
@@ -123,3 +201,4 @@ class ApiPlatformUtilsExtension extends Extension
 
 // - revised 2026-11-30 (openapi section: OpenAPI document filter)
 // - revised 2026-11-30 (openapi.cache_lifetime, OpenAPI document cache)
+// - revised 2026-11-30 (discovery switches, deprecated openapi aliases, contradiction and env checks)

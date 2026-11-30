@@ -1,32 +1,13 @@
 # file generated with AI assistance: Claude Code - 2026-11-30 19:54:27 UTC
 
-# Loaded only with openapi.filter_operations_by_security: true (default).
+# Loaded only with discovery.filter_operations_by_security: true (default),
+# together with services_discovery_filter.yaml (OperationAccessDecider).
 
 services:
     _defaults:
         autowire: false
         autoconfigure: false
         public: false
-
-    # Switch-free evaluation of operation security expressions. The access
-    # checker is absent without symfony/security-bundle; the filter then
-    # hides every operation that carries an expression (fail closed).
-    Dmstr\ApiPlatformUtils\Service\OperationSecurityEvaluator:
-        arguments:
-            $resourceAccessChecker: '@?api_platform.security.resource_access_checker'
-
-    # Per-operation access decision for the current token: security
-    # expression plus the firewall's access_control rules (optional:
-    # without the security bundle access_control does not restrict).
-    # Keeps no per-caller state; callers pass an OperationAccessMemo.
-    Dmstr\ApiPlatformUtils\Service\OperationAccessDecider:
-        arguments:
-            $securityEvaluator: '@Dmstr\ApiPlatformUtils\Service\OperationSecurityEvaluator'
-            $showObjectDependentOperations: '%dmstr_api_platform_utils.openapi.show_object_dependent_operations%'
-            $router: '@?api_platform.router'
-            $accessMap: '@?security.access_map'
-            $accessDecisionManager: '@?security.access.decision_manager'
-            $tokenStorage: '@?security.token_storage'
 
     # Grant set of the current token for an OpenAPI document, decided
     # operation by operation by the OperationAccessDecider.
@@ -94,3 +75,4 @@ services:
 # - revised 2026-11-30 (document cache, docs cache headers)
 # - revised 2026-11-30 (Swagger UI pre-selection of hidden operations)
 # - revised 2026-11-30 (OperationAccessDecider extracted from GrantSetResolver)
+# - revised 2026-11-30 (evaluator and decider moved to services_discovery_filter.yaml)

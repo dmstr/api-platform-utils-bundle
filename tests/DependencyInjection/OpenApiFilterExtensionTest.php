@@ -65,8 +65,9 @@ final class OpenApiFilterExtensionTest extends TestCase
         $container = $this->load([self::BASE + ['openapi' => ['show_object_dependent_operations' => false]]]);
 
         self::assertFalse($container->getParameter('dmstr_api_platform_utils.openapi.show_object_dependent_operations'));
+        self::assertFalse($container->getParameter('dmstr_api_platform_utils.discovery.show_object_dependent_operations'));
         self::assertSame(
-            '%dmstr_api_platform_utils.openapi.show_object_dependent_operations%',
+            '%dmstr_api_platform_utils.discovery.show_object_dependent_operations%',
             $container->getDefinition(OperationAccessDecider::class)->getArgument('$showObjectDependentOperations'),
         );
     }
@@ -187,3 +188,4 @@ final class OpenApiFilterExtensionTest extends TestCase
 
 // - revised 2026-11-30 (cache per grant set, docs cache headers)
 // - revised 2026-11-30 (security arguments moved to OperationAccessDecider)
+// - revised 2026-11-30 (decider reads the discovery parameter)

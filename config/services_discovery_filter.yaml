@@ -1,0 +1,30 @@
+# file generated with AI assistance: Claude Code - 2026-11-30 23:18:41 UTC
+
+# Loaded only with discovery.filter_operations_by_security: true (default).
+# Shared by the OpenAPI, Hydra documentation and entrypoint filters.
+
+services:
+    _defaults:
+        autowire: false
+        autoconfigure: false
+        public: false
+
+    # Switch-free evaluation of operation security expressions. The access
+    # checker is absent without symfony/security-bundle; the filter then
+    # hides every operation that carries an expression (fail closed).
+    Dmstr\ApiPlatformUtils\Service\OperationSecurityEvaluator:
+        arguments:
+            $resourceAccessChecker: '@?api_platform.security.resource_access_checker'
+
+    # Per-operation access decision for the current token: security
+    # expression plus the firewall's access_control rules (optional:
+    # without the security bundle access_control does not restrict).
+    # Keeps no per-caller state; callers pass an OperationAccessMemo.
+    Dmstr\ApiPlatformUtils\Service\OperationAccessDecider:
+        arguments:
+            $securityEvaluator: '@Dmstr\ApiPlatformUtils\Service\OperationSecurityEvaluator'
+            $showObjectDependentOperations: '%dmstr_api_platform_utils.discovery.show_object_dependent_operations%'
+            $router: '@?api_platform.router'
+            $accessMap: '@?security.access_map'
+            $accessDecisionManager: '@?security.access.decision_manager'
+            $tokenStorage: '@?security.token_storage'
