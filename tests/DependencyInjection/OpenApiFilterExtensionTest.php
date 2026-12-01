@@ -11,6 +11,7 @@ use Dmstr\ApiPlatformUtils\OpenApi\Filter\GrantSetResolver;
 use Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentCache;
 use Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentFilter;
 use Dmstr\ApiPlatformUtils\OpenApi\SecurityFilteredOpenApiFactory;
+use Dmstr\ApiPlatformUtils\Service\OperationAccessDecider;
 use Dmstr\ApiPlatformUtils\Service\OperationSecurityEvaluator;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
@@ -26,6 +27,7 @@ final class OpenApiFilterExtensionTest extends TestCase
 
     private const array SERVICES = [
         OperationSecurityEvaluator::class,
+        OperationAccessDecider::class,
         GrantSetResolver::class,
         OpenApiDocumentFilter::class,
         SecurityFilteredOpenApiFactory::class,
@@ -63,9 +65,10 @@ final class OpenApiFilterExtensionTest extends TestCase
         $container = $this->load([self::BASE + ['openapi' => ['show_object_dependent_operations' => false]]]);
 
         self::assertFalse($container->getParameter('dmstr_api_platform_utils.openapi.show_object_dependent_operations'));
+        self::assertFalse($container->getParameter('dmstr_api_platform_utils.discovery.show_object_dependent_operations'));
         self::assertSame(
-            '%dmstr_api_platform_utils.openapi.show_object_dependent_operations%',
-            $container->getDefinition(GrantSetResolver::class)->getArgument('$showObjectDependentOperations'),
+            '%dmstr_api_platform_utils.discovery.show_object_dependent_operations%',
+            $container->getDefinition(OperationAccessDecider::class)->getArgument('$showObjectDependentOperations'),
         );
     }
 
@@ -89,11 +92,11 @@ final class OpenApiFilterExtensionTest extends TestCase
             $container->getDefinition(OperationSecurityEvaluator::class)->getArgument('$resourceAccessChecker'),
         );
 
-        $resolver = $container->getDefinition(GrantSetResolver::class);
-        $this->assertOptionalReference('security.access_map', $resolver->getArgument('$accessMap'));
-        $this->assertOptionalReference('security.access.decision_manager', $resolver->getArgument('$accessDecisionManager'));
-        $this->assertOptionalReference('security.token_storage', $resolver->getArgument('$tokenStorage'));
-        $this->assertOptionalReference('api_platform.router', $resolver->getArgument('$router'));
+        $decider = $container->getDefinition(OperationAccessDecider::class);
+        $this->assertOptionalReference('security.access_map', $decider->getArgument('$accessMap'));
+        $this->assertOptionalReference('security.access.decision_manager', $decider->getArgument('$accessDecisionManager'));
+        $this->assertOptionalReference('security.token_storage', $decider->getArgument('$tokenStorage'));
+        $this->assertOptionalReference('api_platform.router', $decider->getArgument('$router'));
     }
 
     public function testCacheAndHeaderServicesAreRegisteredWithTheFilter(): void
@@ -184,3 +187,5 @@ final class OpenApiFilterExtensionTest extends TestCase
 }
 
 // - revised 2026-11-30 (cache per grant set, docs cache headers)
+// - revised 2026-11-30 (security arguments moved to OperationAccessDecider)
+// - revised 2026-11-30 (decider reads the discovery parameter)

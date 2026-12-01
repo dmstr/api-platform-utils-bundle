@@ -27,6 +27,7 @@ use ApiPlatform\OpenApi\Model\Tag;
 use ApiPlatform\OpenApi\OpenApi;
 use ApiPlatform\OpenApi\Serializer\OpenApiNormalizer;
 use Dmstr\ApiPlatformUtils\OpenApi\Filter\GrantSetResolver;
+use Dmstr\ApiPlatformUtils\Service\OperationAccessDecider;
 use Dmstr\ApiPlatformUtils\Service\OperationSecurityEvaluator;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Component\Security\Http\AccessMapInterface;
@@ -117,12 +118,14 @@ final class OpenApiFilterFixture
         return new GrantSetResolver(
             self::nameFactory(array_keys($operations)),
             self::metadataFactory($operations),
-            new OperationSecurityEvaluator($accessChecker),
-            $showObjectDependentOperations,
-            $router,
-            $accessMap,
-            null !== $accessMap ? $stack?->accessDecisionManager : null,
-            $stack?->tokenStorage,
+            new OperationAccessDecider(
+                new OperationSecurityEvaluator($accessChecker),
+                $showObjectDependentOperations,
+                $router,
+                $accessMap,
+                null !== $accessMap ? $stack?->accessDecisionManager : null,
+                $stack?->tokenStorage,
+            ),
         );
     }
 
@@ -277,3 +280,5 @@ final class OpenApiFilterFixture
         return json_encode($normalizer->normalize($document, OpenApiNormalizer::FORMAT), \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
     }
 }
+
+// - revised 2026-11-30 (resolver takes an OperationAccessDecider)

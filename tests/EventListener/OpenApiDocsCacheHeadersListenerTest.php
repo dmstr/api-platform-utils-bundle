@@ -85,22 +85,99 @@ final class OpenApiDocsCacheHeadersListenerTest extends TestCase
         self::assertSame('max-age=0, must-revalidate, private', $response->headers->get('Cache-Control'));
     }
 
-    public function testHydraDocumentationIsUntouched(): void
+    /**
+     * @return iterable<string, array{0: string|null, 1: string}>
+     */
+    public static function hydraDocumentationResponses(): iterable
     {
-        $response = $this->sharedResponse('application/ld+json; charset=utf-8');
+        yield 'jsonld' => ['jsonld', 'application/ld+json; charset=utf-8'];
+        yield 'negotiated jsonld' => [null, 'application/ld+json; charset=utf-8'];
+    }
+
+    #[DataProvider('hydraDocumentationResponses')]
+    public function testHydraDocumentationBecomesPrivateAndVariesByAuthorization(?string $format, string $contentType): void
+    {
+        $response = $this->sharedResponse($contentType);
+
+        $this->dispatch($this->docsRequest($format), $response);
+
+        self::assertPrivateAndVaryingByAuthorization($response);
+    }
+
+    public function testNegotiatedDocsWithAnUnknownMediaTypeAreUntouched(): void
+    {
+        $response = $this->sharedResponse('application/xml');
         $before = $response->headers->all();
 
-        $this->dispatch($this->docsRequest('jsonld'), $response);
+        $this->dispatch($this->docsRequest(null), $response);
 
         self::assertSame($before, $response->headers->all());
     }
 
-    public function testNegotiatedHydraDocumentationIsUntouched(): void
+    /**
+     * @return iterable<string, array{0: string, 1: string|null, 2: string}>
+     */
+    public static function entrypointResponses(): iterable
     {
-        $response = $this->sharedResponse('application/ld+json; charset=utf-8');
+        yield '/api (negotiated JSON-LD)' => ['/api', null, 'application/ld+json; charset=utf-8'];
+        yield '/api/index.jsonld' => ['/api/index.jsonld', 'jsonld', 'application/ld+json; charset=utf-8'];
+        yield '/api/index.jsonhal' => ['/api/index.jsonhal', 'jsonhal', 'application/hal+json; charset=utf-8'];
+        yield '/api/index.jsonapi' => ['/api/index.jsonapi', 'jsonapi', 'application/vnd.api+json; charset=utf-8'];
+        yield '/api/index.html' => ['/api/index.html', 'html', 'text/html; charset=UTF-8'];
+        yield '/api/index.json' => ['/api/index.json', 'json', 'application/json'];
+    }
+
+    #[DataProvider('entrypointResponses')]
+    public function testEntrypointBecomesPrivateAndVariesByAuthorizationInEveryFormat(string $uri, ?string $format, string $contentType): void
+    {
+        $request = Request::create('https://api.example.test' . $uri);
+        $request->attributes->set('_route', 'api_entrypoint');
+        $request->attributes->set('_format', $format);
+        $request->attributes->set('index', 'index');
+        $response = $this->sharedResponse($contentType);
+
+        $this->dispatch($request, $response);
+
+        self::assertPrivateAndVaryingByAuthorization($response);
+        self::assertSame('600', $response->headers->getCacheControlDirective('max-age'));
+    }
+
+    public function testEntrypointSubRequestIsIgnored(): void
+    {
+        $request = Request::create('https://api.example.test/api');
+        $request->attributes->set('_route', 'api_entrypoint');
+        $response = $this->sharedResponse('application/ld+json');
         $before = $response->headers->all();
 
-        $this->dispatch($this->docsRequest(null), $response);
+        $this->dispatch($request, $response, HttpKernelInterface::SUB_REQUEST);
+
+        self::assertSame($before, $response->headers->all());
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string}>
+     */
+    public static function otherRoutes(): iterable
+    {
+        yield 'JSON-LD context' => ['api_jsonld_context', 'application/ld+json'];
+        yield 'genid' => ['api_genid', 'application/ld+json'];
+        yield 'validation errors' => ['api_validation_errors', 'application/ld+json'];
+        yield 'no route' => ['', 'application/ld+json'];
+    }
+
+    #[DataProvider('otherRoutes')]
+    public function testOtherRoutesAreUntouched(string $route, string $contentType): void
+    {
+        $request = Request::create('https://api.example.test/api/contexts/Entrypoint.jsonld');
+        if ('' !== $route) {
+            $request->attributes->set('_route', $route);
+        }
+        $request->attributes->set('_format', 'jsonld');
+        $request->setRequestFormat('jsonld');
+        $response = $this->sharedResponse($contentType);
+        $before = $response->headers->all();
+
+        $this->dispatch($request, $response);
 
         self::assertSame($before, $response->headers->all());
     }
@@ -167,6 +244,14 @@ final class OpenApiDocsCacheHeadersListenerTest extends TestCase
         self::assertLessThan(-255, OpenApiDocsCacheHeadersListener::PRIORITY);
     }
 
+    private static function assertPrivateAndVaryingByAuthorization(Response $response): void
+    {
+        self::assertTrue($response->headers->hasCacheControlDirective('private'));
+        self::assertFalse($response->headers->hasCacheControlDirective('public'));
+        self::assertFalse($response->headers->hasCacheControlDirective('s-maxage'));
+        self::assertSame(['Accept', 'Origin', 'Authorization'], $response->getVary());
+    }
+
     private function docsRequest(?string $format): Request
     {
         $request = Request::create('https://api.example.test/api/docs' . (null === $format ? '' : '.' . $format));
@@ -196,3 +281,5 @@ final class OpenApiDocsCacheHeadersListenerTest extends TestCase
         (new OpenApiDocsCacheHeadersListener())->onKernelResponse($event);
     }
 }
+
+// - revised 2026-11-30 (Hydra documentation and entrypoint marked private)
