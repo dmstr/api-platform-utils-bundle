@@ -38,6 +38,9 @@ use ApiPlatform\Metadata\HttpOperation;
  *   its Entrypoint property. Classes that never had operations (e.g.
  *   `ConstraintViolationList`) and the Entrypoint class (title `Entrypoint`)
  *   stay. A class keeps its place when only its collection side is gone;
+ * - the remaining classes lose their references to removed classes
+ *   (`range`, `expects`, `subClassOf`), see {@see RemovedClassReferences};
+ *   `returns` is kept;
  * - a document whose `hydra:supportedClass` is not a list (in particular a
  *   document without the `hydra:` prefix) is replaced by
  *   {@see emptyDocument()}, never passed through.
@@ -205,11 +208,13 @@ final class HydraDocumentationFilter
             $filtered[] = $class;
         }
 
-        $document[self::CLASSES] = $filtered;
-
-        // $removedClasses is complete here. A clean-up of references to the
-        // removed classes (range, hydra:returns, hydra:expects, subClassOf)
-        // belongs at this point; this filter leaves them as they are.
+        // $removedClasses is complete here: the remaining classes lose their
+        // references to removed ones (range, expects, subClassOf), unless a
+        // remaining class carries the same name. `returns` is kept on
+        // purpose: clients built on @api-platform/api-doc-parser silently
+        // discard an operation without it, and a caller who may execute
+        // the operation sees that type in the response anyway.
+        $document[self::CLASSES] = RemovedClassReferences::drop($filtered, $removedClasses);
 
         return new HydraDocumentationFilterResult($document, $removedClasses);
     }
@@ -406,3 +411,4 @@ final class HydraDocumentationFilter
         return \is_array($class[self::PROPERTIES] ?? null) ? $class[self::PROPERTIES] : [];
     }
 }
+// - revised 2026-12-01 (drop references to removed classes)

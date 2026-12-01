@@ -219,7 +219,7 @@ final class HydraDocumentationFilterTest extends TestCase
         self::assertSame(['Book', 'Entrypoint', 'ConstraintViolationList'], array_keys(self::byTitle($result->document)));
         self::assertSame(['#Entrypoint/book'], array_keys(self::entrypointOperations($result->document)));
         self::assertSame([['id' => '#Vault', 'shortName' => 'Vault']], $result->removedClasses);
-        // References are left alone: no clean-up in this filter.
+        // `hydra:Collection` is no removed class's name: left alone.
         self::assertSame('hydra:Collection', self::byTitle($result->document)['Entrypoint']['hydra:supportedProperty'][0]['hydra:property']['range']);
     }
 
@@ -461,3 +461,4 @@ final class HydraDocumentationFilterTest extends TestCase
         }
     }
 }
+// - revised 2026-12-01 (comment: references to removed classes are cleaned up now)

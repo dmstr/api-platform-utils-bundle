@@ -39,7 +39,11 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\param;
  * - {@see self::ENV_UNPREFIXED}: `hydra_prefix: false` (API Platform's default);
  * - {@see self::ENV_TAMPER}: {@see TamperingDocumentationListener} changes
  *   the document before the filter;
- * - {@see self::ENV_NO_SECURITY}: without SecurityBundle.
+ * - {@see self::ENV_NO_SECURITY}: without SecurityBundle;
+ * - {@see self::ENV_REFERENCES}: as {@see self::ENV_FILTER}, but every
+ *   user also has {@see self::ROLE_REFERENCE}, which the reference
+ *   fixtures (`Gadget`, `Gizmo`, `Widget`) require; in every other
+ *   environment they are removed for every caller.
  */
 final class HydraFilterTestKernel extends Kernel
 {
@@ -55,6 +59,9 @@ final class HydraFilterTestKernel extends Kernel
     public const string ENV_UNPREFIXED = 'hydra_filter_unprefixed';
     public const string ENV_TAMPER = 'hydra_filter_tamper';
     public const string ENV_NO_SECURITY = 'hydra_filter_no_security';
+    public const string ENV_REFERENCES = 'hydra_filter_references';
+
+    public const string ROLE_REFERENCE = 'ROLE_REFERENCE';
 
     public const string TRUSTED_HOST = 'trusted.example';
 
@@ -107,7 +114,11 @@ final class HydraFilterTestKernel extends Kernel
         if (self::ENV_NO_SECURITY !== $this->environment) {
             $users = [];
             foreach (SecurityTestKernel::USERS as $name) {
-                $users[$name] = ['password' => $name, 'roles' => 'admin' === $name ? ['ROLE_ADMIN'] : []];
+                $roles = 'admin' === $name ? ['ROLE_ADMIN'] : [];
+                if (self::ENV_REFERENCES === $this->environment) {
+                    $roles[] = self::ROLE_REFERENCE;
+                }
+                $users[$name] = ['password' => $name, 'roles' => $roles];
             }
             $container->extension('security', [
                 'password_hashers' => [InMemoryUser::class => 'plaintext'],
@@ -183,3 +194,4 @@ final class HydraFilterTestKernel extends Kernel
         return sys_get_temp_dir() . '/dmstr-api-platform-utils-bundle-' . md5(\dirname(__DIR__, 2)) . '-hydra-filter';
     }
 }
+// - revised 2026-12-01 (environment for references to removed classes)
