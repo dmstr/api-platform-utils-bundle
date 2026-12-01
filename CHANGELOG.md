@@ -2,6 +2,34 @@
 
 # Changelog
 
+## 0.10.0 (2026-12-01)
+
+The per-caller filter of 0.9.0 now covers all three discovery documents: the OpenAPI document, the Hydra documentation `/api/docs.jsonld` and the entrypoint. **Consumer action, the observable break of this release:** set `api_platform.serializer.hydra_prefix: true`, or switch the filter off with `discovery.filter_operations_by_security: false`. Without the `hydra:` prefix (API Platform's default) `/api/docs.jsonld` is answered with a document without classes.
+
+### Added
+
+- `discovery.filter_operations_by_security` (default `true`) and `discovery.show_object_dependent_operations` (default `true`) switch the filter of all three discovery documents together. The filter switch decides at container build time which services are registered; `show_object_dependent_operations` is read at runtime and may come from an environment variable. With `false`, object-dependent operations are hidden in every document; a Hydra class that loses its last operation that way is removed like any other.
+- Hydra documentation filtered per caller (`HydraDocumentationFilterListener`, `kernel.response` at `-40`): `/api/docs.jsonld` (and `/api/docs` negotiated to JSON-LD) shows only the operations whose `security` expression and `access_control` rule allow the current token, decided by the same `OperationAccessDecider` as the OpenAPI document. A class that lost all its operations is removed with its entrypoint property; classes that never had operations stay; the `Entrypoint` class stays, also without properties. An entrypoint property keeps exactly the allowed operations (an allowed `POST` with a denied `GET` collection keeps the property with the `POST`). Entries that cannot be matched to the operation they were built from (added or reordered by another listener, `hydra:method` mismatch) are denied. A document without the `hydra:` prefix, a body that is no JSON object and a document the filter fails on are replaced by a document without classes, never passed through unfiltered.
+- Error classes stay for every caller: the classes of an `ErrorResource` (in API Platform 4.4 `Error` and `ConstraintViolation`) keep all their documented operations, and `Error` operations stay on any class, without a grant decision; documenting them grants nothing.
+- References to removed classes are dropped from the remaining classes: `range`, `hydra:expects` and `subClassOf` lose the name, the property or operation stays documented. `hydra:returns` keeps the name on purpose: `@api-platform/api-doc-parser` discards an operation without it, and a caller who may execute the operation sees that type in the response anyway.
+- Entrypoint filtered per caller (`EntrypointLinkFilterNormalizer`, decorating the JSON-LD, HAL and JSON:API entrypoint normalizers): `/api` and `/api/index.<format>` show a resource's link only if the caller may execute the operation behind the URL that format emits, and every other API Platform `GET` operation on the same path. No format falls back to another allowed operation, so the link lists of the formats can differ for resources with several collection operations. A link that cannot be matched to a route is dropped, and so is an absolute link whose host differs from the request's host (behind a proxy that changes the host, configure trusted proxies so the request carries the public host). The entrypoint links only collections, so an allowed `POST` alone gives no link there, while the entrypoint property in `/api/docs.jsonld` stays.
+- Kernel tests for the Hydra documentation (callers, error classes, unprefixed and tampered documents, references), the entrypoint in all three formats, the configuration switches and the response headers.
+
+### Changed
+
+- `Cache-Control: private` (without `public` and `s-maxage`) and `Vary: Authorization` on the filtered responses of the Hydra documentation and of the entrypoint in every format, also with `api_platform.http_cache.public: true`. With the filter off API Platform's headers stay. There is no per-grant-set cache for these two documents; `openapi.cache_lifetime` applies to the OpenAPI document only.
+- Configuration errors at container build (`InvalidConfigurationException`): the old and the new key set to different values (`Contradictory configuration: …`), also when another package prepends the old key, so a package must prepend `discovery.*` only, never the old key; `filter_operations_by_security` (old or new key) set from an environment variable, which before silently enabled the filter and now fails the build (`… cannot be set from an environment variable or another runtime value …`); both `show_object_dependent_operations` keys set to values that cannot be proven equal at build time, an environment variable against a literal or two different environment expressions (`Ambiguous configuration: …`).
+- Consumer action: set `api_platform.serializer.hydra_prefix: true` or switch the filter off; otherwise clients lose the Hydra documentation.
+- Consumer action: anonymous and low-privilege clients that read `/api/docs.jsonld` or the entrypoint see fewer operations and links. Clients that cached a discovery document across a login must reload it after login.
+- Consumer action: clients built on `@api-platform/api-doc-parser` (react-admin, `@api-platform/admin`) need `hydra_prefix: true` and must reload the documentation after login. A caller without any allowed operation gets an `Entrypoint` class without properties, which the parser rejects with an error. `hydra:returns` may name a class that is not in the document.
+- `hydra_operations.filter_operations_by_security` is a different switch (runtime `hydra:operation`) and unchanged.
+- The parameters `dmstr_api_platform_utils.openapi.filter_operations_by_security` and `dmstr_api_platform_utils.openapi.show_object_dependent_operations` stay and hold the effective values; new parameters `dmstr_api_platform_utils.discovery.*` carry the same values.
+- Refactoring, no behaviour change for the OpenAPI document: the per-operation access decision moved from `GrantSetResolver` into `Dmstr\ApiPlatformUtils\Service\OperationAccessDecider`, shared by all three filters; the mapping of a documented Hydra entry to its operation moved from `HydraDocumentationSubscriber` into the service `Dmstr\ApiPlatformUtils\Hydra\DocumentedOperationMap`.
+
+### Deprecated
+
+- `openapi.filter_operations_by_security` and `openapi.show_object_dependent_operations`, aliases of the `discovery.*` keys, removed in `0.12.0`. Setting one triggers `The "<key>" option under "dmstr_api_platform_utils.openapi" is deprecated, use "dmstr_api_platform_utils.discovery.<key>" instead; it will be removed in 0.12.0.`; setting neither triggers no deprecation. Consumer action: move to `discovery.*` before `0.12.0`. `openapi.cache_lifetime` is not deprecated.
+
 ## 0.9.0 (2026-11-30)
 
 Part of issue #21 (the filtering of the Hydra documentation `/api/docs.jsonld` stays open).
@@ -121,3 +149,4 @@ See git history.
 
 <!-- - revised 2026-11-30 (release 0.8.2) -->
 <!-- - revised 2026-11-30 (release 0.9.0: OpenAPI filter, guard test) -->
+<!-- - revised 2026-12-01 (release 0.10.0: discovery switches, Hydra documentation and entrypoint filter) -->
