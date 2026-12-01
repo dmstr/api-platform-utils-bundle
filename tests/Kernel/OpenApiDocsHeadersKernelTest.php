@@ -17,7 +17,8 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Response headers of the per-caller documentation with API Platform's
+ * Response headers of the per-caller discovery documents (OpenAPI, Swagger
+ * UI, Hydra documentation, entrypoint) with API Platform's
  * `http_cache.public: true` and `shared_max_age` set (see
  * {@see SecurityTestKernel}), and the kernel with the filter switched off.
  */
@@ -41,6 +42,12 @@ final class OpenApiDocsHeadersKernelTest extends OpenApiFilterKernelTestCase
         yield 'OpenAPI document' => ['/api/docs.jsonopenapi', []];
         yield 'Swagger UI on /api/docs' => ['/api/docs', ['HTTP_ACCEPT' => 'text/html']];
         yield 'Swagger UI on a resource URL' => ['/api/pamphlets', ['HTTP_ACCEPT' => 'text/html']];
+        yield 'Hydra documentation' => ['/api/docs.jsonld', []];
+        yield 'Hydra documentation, negotiated' => ['/api/docs', ['HTTP_ACCEPT' => 'application/ld+json']];
+        yield 'entrypoint' => ['/api', []];
+        yield 'entrypoint, JSON-LD' => ['/api/index.jsonld', []];
+        yield 'entrypoint, HTML' => ['/api', ['HTTP_ACCEPT' => 'text/html']];
+        yield 'entrypoint, index.html' => ['/api/index.html', []];
     }
 
     /**
@@ -61,11 +68,32 @@ final class OpenApiDocsHeadersKernelTest extends OpenApiFilterKernelTestCase
         }
     }
 
-    public function testHydraDocumentationIsUntouched(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function hydraDocumentationAndEntrypoint(): iterable
+    {
+        yield 'Hydra documentation' => ['/api/docs.jsonld'];
+        yield 'entrypoint' => ['/api'];
+        yield 'entrypoint, JSON-LD' => ['/api/index.jsonld'];
+    }
+
+    /**
+     * Formerly `testHydraDocumentationIsUntouched`: `public` and `s-maxage`
+     * from `http_cache` are dropped, `max-age` stays, `Vary: Accept` is
+     * kept and `Authorization` appended.
+     */
+    #[DataProvider('hydraDocumentationAndEntrypoint')]
+    public function testHydraDocumentationAndEntrypointArePrivateAndKeepMaxAge(string $uri): void
     {
         $client = self::clientFor(SecurityTestKernel::ENV_FILTER);
 
-        self::assertApiPlatformDefaults(self::get($client, '/api/docs.jsonld', 'member'));
+        foreach ([self::ANONYMOUS, 'member'] as $caller) {
+            $response = self::get($client, $uri, $caller);
+            self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+            self::assertSame('max-age=60, private', $response->headers->get('Cache-Control'), $caller);
+            self::assertSame(['Accept', 'Authorization'], $response->getVary(), $caller);
+        }
     }
 
     /**
@@ -75,6 +103,8 @@ final class OpenApiDocsHeadersKernelTest extends OpenApiFilterKernelTestCase
     {
         yield 'OpenAPI document' => ['/api/docs.jsonopenapi', []];
         yield 'Hydra documentation' => ['/api/docs.jsonld', []];
+        yield 'entrypoint' => ['/api', []];
+        yield 'entrypoint, JSON-LD' => ['/api/index.jsonld', []];
     }
 
     /**
@@ -136,3 +166,5 @@ final class OpenApiDocsHeadersKernelTest extends OpenApiFilterKernelTestCase
         self::assertNotContains('Authorization', $response->getVary());
     }
 }
+
+// - revised 2026-11-30 (Hydra documentation and entrypoint marked private)

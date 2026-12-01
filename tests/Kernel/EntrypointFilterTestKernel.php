@@ -30,7 +30,10 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\param;
  * - {@see self::ENV_FILTER}: defaults (filter on) and {@see self::ACCESS_CONTROL};
  * - {@see self::ENV_FILTER_OFF}: `discovery.filter_operations_by_security: false`;
  * - {@see self::ENV_NO_SECURITY}: filter on, but without the SecurityBundle
- *   (no firewall, no `access_control`, no expression evaluation).
+ *   (no firewall, no `access_control`, no expression evaluation);
+ * - {@see self::ENV_PUBLIC_CACHE}: like ENV_FILTER, plus a public HTTP cache
+ *   configuration (`http_cache.public: true`, `defaults.cache_headers` with
+ *   `max_age` 60 and `shared_max_age` 120).
  */
 final class EntrypointFilterTestKernel extends Kernel
 {
@@ -41,6 +44,7 @@ final class EntrypointFilterTestKernel extends Kernel
     public const string ENV_FILTER = 'entrypoint_filter';
     public const string ENV_FILTER_OFF = 'entrypoint_filter_off';
     public const string ENV_NO_SECURITY = 'entrypoint_filter_no_security';
+    public const string ENV_PUBLIC_CACHE = 'entrypoint_filter_public_cache';
 
     /** Host for which the `allow_if` rule grants `/api/beacons`. */
     public const string BEACON_HOST = 'beacon.example';
@@ -100,7 +104,7 @@ final class EntrypointFilterTestKernel extends Kernel
             'jsonhal' => ['application/hal+json'],
             'jsonapi' => ['application/vnd.api+json'],
         ];
-        $container->extension('api_platform', [
+        $apiPlatform = [
             'title' => 'Entrypoint Filter Test API',
             'version' => '1.0.0',
             'enable_swagger_ui' => false,
@@ -110,7 +114,12 @@ final class EntrypointFilterTestKernel extends Kernel
             // the entrypoint formats are the docs formats it has a normalizer for
             'docs_formats' => $formats + ['jsonopenapi' => ['application/vnd.openapi+json']],
             'mapping' => ['paths' => [self::FIXTURES_DIR . '/Resource']],
-        ]);
+        ];
+        if (self::ENV_PUBLIC_CACHE === $this->environment) {
+            $apiPlatform['http_cache'] = ['public' => true];
+            $apiPlatform['defaults'] = ['cache_headers' => ['max_age' => 60, 'shared_max_age' => 120]];
+        }
+        $container->extension('api_platform', $apiPlatform);
 
         $discovery = [];
         if (self::ENV_FILTER_OFF === $this->environment) {
@@ -174,3 +183,5 @@ final class EntrypointFilterTestKernel extends Kernel
         return sys_get_temp_dir() . '/dmstr-api-platform-utils-bundle-' . md5(\dirname(__DIR__, 2)) . '-entrypoint-filter';
     }
 }
+
+// - revised 2026-11-30 (environment with a public HTTP cache configuration)

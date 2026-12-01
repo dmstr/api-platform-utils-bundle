@@ -13,35 +13,40 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 
 /**
- * Makes the per-caller OpenAPI documentation privately cacheable only.
+ * Makes the per-caller discovery documents privately cacheable only.
  *
- * With the OpenAPI document filtered per caller
- * ({@see \Dmstr\ApiPlatformUtils\OpenApi\SecurityFilteredOpenApiFactory})
+ * With the discovery documents filtered per caller (OpenAPI:
+ * {@see \Dmstr\ApiPlatformUtils\OpenApi\SecurityFilteredOpenApiFactory},
+ * Hydra documentation: {@see HydraDocumentationFilterListener}, entrypoint:
+ * {@see \Dmstr\ApiPlatformUtils\Serializer\EntrypointLinkFilterNormalizer})
  * the response differs per `Authorization` header, but API Platform's
  * `AddHeadersProcessor` puts the global `api_platform.http_cache` defaults
- * (`public`, `s_maxage`) on the docs response too, so a shared cache could
+ * (`public`, `s_maxage`) on these responses too, so a shared cache could
  * serve one caller's document to another. This late `kernel.response`
  * listener forces `Cache-Control: private` (drops `public` and `s-maxage`,
  * keeps e.g. `max-age`) and appends `Vary: Authorization` (existing Vary
  * values are kept) on:
  *
- * 1. the route `api_doc` (`/docs.{_format}`) in an OpenAPI format or HTML:
- *    `jsonopenapi`, `yamlopenapi`, `json` (DocumentationAction serves
- *    OpenAPI for it) and `html` (Swagger UI, ReDoc, Scalar). The format is
- *    the `_format` route attribute; without one (`/docs` with content
- *    negotiation) DocumentationAction does not store the negotiated format
- *    on the request, so the response `Content-Type` decides. `jsonld`
- *    (`/docs.jsonld`, Hydra documentation) is left untouched;
- * 2. Swagger UI rendered on any other URL: API Platform's
+ * 1. the route `api_doc` (`/docs.{_format}`) in an OpenAPI format, HTML or
+ *    JSON-LD: `jsonopenapi`, `yamlopenapi`, `json` (DocumentationAction
+ *    serves OpenAPI for it), `html` (Swagger UI, ReDoc, Scalar) and
+ *    `jsonld` (Hydra documentation). The format is the `_format` route
+ *    attribute; without one (`/docs` with content negotiation)
+ *    DocumentationAction does not store the negotiated format on the
+ *    request, so the response `Content-Type` decides;
+ * 2. the route `api_entrypoint` (`/`, `/index.{_format}`) in every format
+ *    (JSON-LD, HAL, JSON:API, HTML, ...): the links it lists depend on the
+ *    caller;
+ * 3. Swagger UI rendered on any other URL: API Platform's
  *    `SwaggerUiProvider` answers a `text/html` request of any operation
- *    (and of the entrypoint) with Swagger UI, and replaces the request
- *    attribute `_api_operation` with a `Get` on {@see OpenApi}::class
- *    (the originally requested operation moves to
- *    `_api_requested_operation`). Such a request has the request format
- *    `html` and an `_api_operation` whose class is {@see OpenApi}.
+ *    with Swagger UI, and replaces the request attribute `_api_operation`
+ *    with a `Get` on {@see OpenApi}::class (the originally requested
+ *    operation moves to `_api_requested_operation`). Such a request has the
+ *    request format `html` and an `_api_operation` whose class is
+ *    {@see OpenApi}.
  *
  * Every other response, including sub-requests, is left untouched.
- * Registered only while the OpenAPI filter is on.
+ * Registered only while `discovery.filter_operations_by_security` is on.
  */
 final class OpenApiDocsCacheHeadersListener
 {
@@ -50,15 +55,19 @@ final class OpenApiDocsCacheHeadersListener
 
     public const string DOCS_ROUTE = 'api_doc';
 
-    /** route `_format` values of `api_doc` that serve OpenAPI or HTML */
-    private const array DOCS_FORMATS = ['jsonopenapi', 'yamlopenapi', 'json', 'html'];
+    /** every format of this route is filtered per caller */
+    public const string ENTRYPOINT_ROUTE = 'api_entrypoint';
 
-    /** response media types of `api_doc` that serve OpenAPI or HTML */
+    /** route `_format` values of `api_doc` that serve OpenAPI, HTML or Hydra */
+    private const array DOCS_FORMATS = ['jsonopenapi', 'yamlopenapi', 'json', 'html', 'jsonld'];
+
+    /** response media types of `api_doc` that serve OpenAPI, HTML or Hydra */
     private const array DOCS_MEDIA_TYPES = [
         'application/vnd.openapi+json',
         'application/vnd.openapi+yaml',
         'application/json',
         'text/html',
+        'application/ld+json',
     ];
 
     public function onKernelResponse(ResponseEvent $event): void
@@ -69,7 +78,9 @@ final class OpenApiDocsCacheHeadersListener
 
         $request = $event->getRequest();
         $response = $event->getResponse();
-        if (!$this->isDocsResponse($request, $response) && !$this->isSwaggerUi($request)) {
+        if (!$this->isDocsResponse($request, $response)
+            && !$this->isEntrypoint($request)
+            && !$this->isSwaggerUi($request)) {
             return;
         }
 
@@ -106,6 +117,11 @@ final class OpenApiDocsCacheHeadersListener
         return \in_array($mediaType, self::DOCS_MEDIA_TYPES, true);
     }
 
+    private function isEntrypoint(Request $request): bool
+    {
+        return self::ENTRYPOINT_ROUTE === $request->attributes->get('_route');
+    }
+
     private function isSwaggerUi(Request $request): bool
     {
         $operation = $request->attributes->get('_api_operation');
@@ -116,3 +132,5 @@ final class OpenApiDocsCacheHeadersListener
             && 'html' === $request->getRequestFormat();
     }
 }
+
+// - revised 2026-11-30 (Hydra documentation and entrypoint marked private)

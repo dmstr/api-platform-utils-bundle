@@ -63,8 +63,9 @@ services:
             $decorated: '@.inner'
 
     # Cache-Control: private and Vary: Authorization on the per-caller
-    # OpenAPI documentation (api_doc in OpenAPI formats and HTML, Swagger UI
-    # on resource URLs); /docs.jsonld and API responses stay untouched.
+    # discovery documents (api_doc in OpenAPI formats, HTML and JSON-LD,
+    # api_entrypoint in every format, Swagger UI on resource URLs); API
+    # responses stay untouched.
     Dmstr\ApiPlatformUtils\EventListener\OpenApiDocsCacheHeadersListener:
         tags:
             - name: kernel.event_listener
@@ -76,3 +77,4 @@ services:
 # - revised 2026-11-30 (Swagger UI pre-selection of hidden operations)
 # - revised 2026-11-30 (OperationAccessDecider extracted from GrantSetResolver)
 # - revised 2026-11-30 (evaluator and decider moved to services_discovery_filter.yaml)
+# - revised 2026-11-30 (docs cache headers also on Hydra documentation and entrypoint)
