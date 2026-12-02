@@ -2,6 +2,27 @@
 
 # Changelog
 
+## 0.11.0 (2026-12-02)
+
+Closes issue #21: the last discovery document follows the per-caller filter, the JSON-LD context of the entrypoint `/api/contexts/Entrypoint`. **The observable break of this release:** `/api/contexts/Entrypoint` lists only the resources whose link the caller's JSON-LD entrypoint `/api` shows, and it is smaller than API Platform's for every caller, also for one with all rights. No configuration key was added; `discovery.filter_operations_by_security: false` restores API Platform's context.
+
+### Added
+
+- Entrypoint context filtered per caller (`Dmstr\ApiPlatformUtils\JsonLd\EntrypointContextFilter`, service `dmstr_api_platform_utils.entrypoint_filter.jsonld_context`, decorating `api_platform.jsonld.context_builder`, registered only with `discovery.filter_operations_by_security: true`): `/api/contexts/Entrypoint` (with and without `.jsonld`) contains exactly the resource keys whose link the JSON-LD entrypoint `/api` shows the same caller, plus the entries that name no resource (`@vocab`, `hydra`). The yardstick is the JSON-LD entrypoint, not HAL or JSON:API. The allowed keys come from the filtered JSON-LD entrypoint normalizer (`EntrypointLinkFilterNormalizer`), so page and context share one decision (`security`, `access_control`, `discovery.show_object_dependent_operations`) and cannot drift apart; unlike the Hydra documentation the context does not depend on the `hydra:` prefix. Resources that never have a link on `/api` (no collection operation, collection operations hidden for Hydra only, hidden for everyone) have no key for any caller, and neither have `error` and `constraintViolation`, which API Platform lists there. Fail closed: without the Security component entries behind a `security` expression vanish as on the entrypoint; without a current request, without the normalizer, or when the decision throws, only the base entries remain. With the filter off the context is API Platform's.
+- Kernel and unit tests for the Entrypoint context (callers, JSON-LD as yardstick, error entries, fail-closed cases, untouched class contexts, headers and ETags) and for the ETag of the Hydra documentation.
+
+### Changed
+
+- `OpenApiDocsCacheHeadersListener` also marks the filtered Entrypoint context (route `api_jsonld_context` with `shortName` `Entrypoint`) `Cache-Control: private` (without `public` and `s-maxage`) with `Vary: Authorization`, existing `Vary` values kept, also with `api_platform.http_cache.public: true`. All other contexts keep API Platform's headers. There is no per-grant-set cache for the context.
+- Unfiltered on purpose: the contexts of the resource classes (`/api/contexts/<ShortName>`), `/api/contexts/Error` and `/api/contexts/ConstraintViolationList` keep API Platform's content and headers and answer 200 also for a class the caller sees in no discovery document, because a visible response may embed an object of a hidden class and a JSON-LD client then needs that context. A class context therefore still names the property names of its class and reveals by 200 instead of 404 that the class exists; the filter hides names only from the list in the Entrypoint context.
+- Consumer action: clients that read resources from `/api/contexts/Entrypoint` see fewer entries, also with full rights: they get an entry for every key of their `/api`, nothing beyond.
+- Consumer action: tests that assert the content of `/api/contexts/Entrypoint` without a token change, because the anonymous context now holds only the anonymous entrypoint's keys.
+- Consumer action: clients must not share a cached Entrypoint context across a login; reload it after login, like the other discovery documents.
+
+### Fixed
+
+- ETag of the filtered Hydra documentation: API Platform computed the ETag of `/api/docs.jsonld` from the unfiltered body before `HydraDocumentationFilterListener` replaced it, so callers with different documents shared one ETag and a conditional request could confirm another caller's content. The listener now recomputes the ETag (`xxh3`, strong, as API Platform's `AddHeadersProcessor`) from the final body whenever the response already carries one; with `api_platform.defaults.cache_headers.etag: false` none is added. Consumer action: ETags of `/api/docs.jsonld` change and now differ per caller. The ETags of the OpenAPI document, the entrypoint and the Entrypoint context were already derived from the filtered content (filtered before serialisation); tests now pin that for the context.
+
 ## 0.10.0 (2026-12-01)
 
 The per-caller filter of 0.9.0 now covers all three discovery documents: the OpenAPI document, the Hydra documentation `/api/docs.jsonld` and the entrypoint. **Consumer action, the observable break of this release:** set `api_platform.serializer.hydra_prefix: true`, or switch the filter off with `discovery.filter_operations_by_security: false`. Without the `hydra:` prefix (API Platform's default) `/api/docs.jsonld` is answered with a document without classes.
@@ -150,3 +171,4 @@ See git history.
 <!-- - revised 2026-11-30 (release 0.8.2) -->
 <!-- - revised 2026-11-30 (release 0.9.0: OpenAPI filter, guard test) -->
 <!-- - revised 2026-12-01 (release 0.10.0: discovery switches, Hydra documentation and entrypoint filter) -->
+<!-- - revised 2026-12-02 (release 0.11.0: Entrypoint context filter, ETag of the Hydra documentation) -->
