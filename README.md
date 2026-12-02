@@ -16,7 +16,7 @@ Generic helpers for API Platform projects.
 - Generated sort parameters, default sort and a stable-pagination tie-breaker (`auto_order`, `#[AutoOrder]`, `stable_order`)
 - Relation label (`x-label-property`) in input and output schemas, and embedded in collection responses (`relation_labels`)
 - Custom actions announced as `schema:Action` in the Hydra documentation, opted in per operation (`custom_action`)
-- Discovery documents filtered per caller by operation `security` and `access_control` (`discovery`): the OpenAPI document, the Hydra documentation `/api/docs.jsonld` and the entrypoint `/api`, plus a guard test for apps (`Dmstr\ApiPlatformUtils\Test`)
+- Discovery documents filtered per caller by operation `security` and `access_control` (`discovery`): the OpenAPI document, the Hydra documentation `/api/docs.jsonld`, the entrypoint `/api` and its JSON-LD context `/api/contexts/Entrypoint`, plus a guard test for apps (`Dmstr\ApiPlatformUtils\Test`)
 
 ## Hydra operations (`hydra:operation`)
 
@@ -54,13 +54,13 @@ dmstr_api_platform_utils:
 
 ### HTTP caching
 
-With filtering active, item and collection responses become **user-dependent**: the subscriber emits `Vary: Authorization` so shared HTTP caches never serve one user's operation set to another. The Hydra documentation `/api/docs.jsonld` and the entrypoint depend on the caller too while the discovery filter is on; they are marked private separately (see [Cache headers of the Hydra documentation and the entrypoint](#cache-headers-of-the-hydra-documentation-and-the-entrypoint)). If your stack caches API responses in a reverse proxy, verify it honors `Vary` — otherwise exclude these responses from caching.
+With filtering active, item and collection responses become **user-dependent**: the subscriber emits `Vary: Authorization` so shared HTTP caches never serve one user's operation set to another. The Hydra documentation `/api/docs.jsonld`, the entrypoint and its JSON-LD context `/api/contexts/Entrypoint` depend on the caller too while the discovery filter is on; they are marked private separately (see [Cache headers and ETags of the Hydra documentation, the entrypoint and its context](#cache-headers-and-etags-of-the-hydra-documentation-the-entrypoint-and-its-context)). If your stack caches API responses in a reverse proxy, verify it honors `Vary` — otherwise exclude these responses from caching.
 
 ## OpenAPI document filtered per caller (`openapi`)
 
 `SecurityFilteredOpenApiFactory` decorates `api_platform.openapi.factory` and removes from the OpenAPI document (`/api/docs.jsonopenapi`, `/api/docs.json`, `/api/docs.yamlopenapi`, Swagger UI) every operation the current caller could not execute. A client, a generated SDK or a person reading Swagger UI sees what they may call, not every operation of the API.
 
-The same filter covers three discovery documents: the OpenAPI document described here, the Hydra documentation `/api/docs.jsonld` and the entrypoint `/api` / `/api/index.<format>` in JSON-LD, HAL and JSON:API (see [Hydra documentation and entrypoint filtered per caller](#hydra-documentation-and-entrypoint-filtered-per-caller-discovery)). The rule below is the same for all three; one service, `OperationAccessDecider`, decides it.
+The same filter covers three discovery documents: the OpenAPI document described here, the Hydra documentation `/api/docs.jsonld` and the entrypoint `/api` / `/api/index.<format>` in JSON-LD, HAL and JSON:API (see [Hydra documentation and entrypoint filtered per caller](#hydra-documentation-and-entrypoint-filtered-per-caller-discovery)). The rule below is the same for all three; one service, `OperationAccessDecider`, decides it. The JSON-LD context of the entrypoint, `/api/contexts/Entrypoint`, follows the JSON-LD entrypoint (see [Entrypoint context](#entrypoint-context-apicontextsentrypoint)); the other JSON-LD contexts are not filtered.
 
 An operation stays in the document only if both of these allow the current token:
 
@@ -81,7 +81,7 @@ dmstr_api_platform_utils:
         cache_lifetime: 3600
 ```
 
-Both `discovery.*` switches apply to all three discovery documents together. `filter_operations_by_security` decides at container build time which services are registered, so it takes only `true` or `false`; `show_object_dependent_operations` is read at runtime and may come from an environment variable.
+Both `discovery.*` switches apply to all three discovery documents together, and so to the Entrypoint context, which follows the JSON-LD entrypoint. `filter_operations_by_security` decides at container build time which services are registered, so it takes only `true` or `false`; `show_object_dependent_operations` is read at runtime and may come from an environment variable.
 
 ### Deprecated `openapi.*` switches and configuration errors
 
@@ -106,7 +106,7 @@ The console has no caller: without a main request (`api:openapi:export`, a facto
 
 ### Object-dependent operations
 
-An expression that references `object` or `previous_object` cannot be decided without the object, which a document does not have. `show_object_dependent_operations` decides instead: `true` (default) lists them, `false` hides them for every caller, in all three discovery documents. `access_control` applies to them either way. In the Hydra documentation a class that loses its last operation this way is removed like any other class without a remaining operation. Detecting object dependency needs API Platform's Symfony `ResourceAccessChecker`; with another access checker every expression is evaluated with `object = null`, and an object-dependent one usually fails and is hidden.
+An expression that references `object` or `previous_object` cannot be decided without the object, which a document does not have. `show_object_dependent_operations` decides instead: `true` (default) lists them, `false` hides them for every caller, in all three discovery documents and in the Entrypoint context. `access_control` applies to them either way. In the Hydra documentation a class that loses its last operation this way is removed like any other class without a remaining operation. Detecting object dependency needs API Platform's Symfony `ResourceAccessChecker`; with another access checker every expression is evaluated with `object = null`, and an object-dependent one usually fails and is hidden.
 
 Expressions with other variables than the object, such as `request`, cannot be evaluated without a request for the operation and are hidden for every caller.
 
@@ -121,7 +121,7 @@ Apps in this situation that want the complete document switch the filter off.
 
 Building a document costs time, so `OpenApiDocumentCache` keeps two stages in the pool `dmstr_api_platform_utils.cache.openapi` (derived from `cache.system`): the unfiltered document per base URL and spec version, and the filtered document per grant set, the set of decisions for the caller. The key never names a person; it contains the container build id, so a rebuilt container (a deploy, a changed `access_control`, changed resources) never serves documents of the previous build. `cache_lifetime` bounds an entry (default 3600 seconds, `0` disables the cache). The grant set itself is resolved on every request. Requests with `filter_tags` are built without the cache.
 
-The document now depends on the `Authorization` header, so `OpenApiDocsCacheHeadersListener` forces `Cache-Control: private` (removes `public` and `s-maxage`, also when `api_platform.http_cache` sets them) and adds `Vary: Authorization` on the OpenAPI and HTML formats of `/api/docs` and on Swagger UI rendered for a resource URL. The Hydra documentation and the entrypoint get the same headers, see [Cache headers of the Hydra documentation and the entrypoint](#cache-headers-of-the-hydra-documentation-and-the-entrypoint).
+The document now depends on the `Authorization` header, so `OpenApiDocsCacheHeadersListener` forces `Cache-Control: private` (removes `public` and `s-maxage`, also when `api_platform.http_cache` sets them) and adds `Vary: Authorization` on the OpenAPI and HTML formats of `/api/docs` and on Swagger UI rendered for a resource URL. The Hydra documentation, the entrypoint and the Entrypoint context `/api/contexts/Entrypoint` get the same headers, see [Cache headers and ETags of the Hydra documentation, the entrypoint and its context](#cache-headers-and-etags-of-the-hydra-documentation-the-entrypoint-and-its-context).
 
 ### Swagger UI on resource URLs
 
@@ -135,7 +135,7 @@ The filter must run last to see the final document. It is registered at `Securit
 
 - `access_control` is matched against a synthetic request: the document path with every `{placeholder}` replaced by `00000000-0000-4000-8000-000000000000`, the operation's method, and host, port, scheme and client IP of the real request. Matchers on route attributes or request conditions do not match it like the real request; a path regex that accepts only a certain id format is tested with the dummy UUID; voters that inspect the subject see the synthetic request.
 - Voters that depend on runtime data (time, database) are asked on every request, but a cached document is rebuilt only when a decision, the build or the lifetime changes.
-- These limits apply to the Hydra documentation and the entrypoint as well, which are decided by the same rule. The JSON-LD contexts (`/api/contexts/*`) are not filtered.
+- These limits apply to the Hydra documentation and the entrypoint as well, which are decided by the same rule, and to the Entrypoint context, which follows the JSON-LD entrypoint. Of the JSON-LD contexts only `/api/contexts/Entrypoint` is filtered; it is smaller than API Platform's also for a caller with all rights. The contexts of the resource classes, `Error` and `ConstraintViolationList` stay unfiltered on purpose: they still name the property names of a class, and answer 200 instead of 404 for a class the caller sees in no discovery document, which reveals that the class exists. See [Entrypoint context](#entrypoint-context-apicontextsentrypoint).
 - Verified on API Platform 4.x; `^3.0` is allowed by the version constraint but untested.
 
 To switch it off:
@@ -146,7 +146,7 @@ dmstr_api_platform_utils:
         filter_operations_by_security: false
 ```
 
-All three discovery documents are then unchanged, none of the filter's services is registered and no response header is changed.
+All three discovery documents and the Entrypoint context are then unchanged, none of the filter's services is registered and no response header is changed.
 
 ### Guard test for apps (`Dmstr\ApiPlatformUtils\Test`)
 
@@ -199,6 +199,7 @@ With `discovery.filter_operations_by_security` on (the default, see [the configu
 
 - **Hydra documentation**: `/api/docs.jsonld`, and `/api/docs` negotiated to JSON-LD, in every successful response.
 - **Entrypoint**: `/api` and `/api/index.<format>` in JSON-LD, HAL and JSON:API.
+- **Entrypoint context**: `/api/contexts/Entrypoint` (with and without `.jsonld`), which follows the JSON-LD entrypoint. No other JSON-LD context is filtered.
 
 `hydra_operations.filter_operations_by_security` is a different switch: it filters the runtime `hydra:operation` of item and collection responses (see [Security filtering](#security-filtering-hateoas)) and is unchanged.
 
@@ -232,9 +233,22 @@ Without the prefix (API Platform's default) the filter does not recognise the do
 - An absolute link whose host differs from the request's host is dropped. Behind a proxy that changes the host, configure Symfony's trusted proxies and trusted headers so the request carries the public host, or the entrypoint loses those links.
 - The entrypoint links only collections. An allowed `POST` alone therefore gives no link there, while the entrypoint property in `/api/docs.jsonld` stays with that `POST`.
 
-### Cache headers of the Hydra documentation and the entrypoint
+### Entrypoint context (`/api/contexts/Entrypoint`)
 
-Filtered responses of the Hydra documentation and of the entrypoint (every format) carry `Cache-Control: private` (`public` and `s-maxage` removed, other directives such as `max-age` kept) and `Vary: Authorization`, also under a public cache configuration (`api_platform.http_cache.public: true`). With the filter off, API Platform's headers stay. There is no per-grant-set cache for these two documents: they are filtered on every request, and `openapi.cache_lifetime` applies to the OpenAPI document only.
+`EntrypointContextFilter` (service `dmstr_api_platform_utils.entrypoint_filter.jsonld_context`) decorates `api_platform.jsonld.context_builder` and is registered only with `discovery.filter_operations_by_security: true`; there is no configuration key of its own.
+
+- `/api/contexts/Entrypoint` and `/api/contexts/Entrypoint.jsonld` contain exactly the resource keys whose link the JSON-LD entrypoint `/api` shows the same caller, plus the entries that name no resource (`@vocab`, `hydra`). The yardstick is the JSON-LD entrypoint, not HAL or JSON:API, whose link lists can differ (see above).
+- The allowed keys are taken from the filtered JSON-LD entrypoint normalizer (`EntrypointLinkFilterNormalizer`), so page and context share one decision (`security`, `access_control`, `show_object_dependent_operations`) and cannot drift apart. Unlike the Hydra documentation, the context does not need `hydra_prefix: true`.
+- The context is smaller than API Platform's for every caller, also for one with all rights: a resource that never has a link on `/api` (no collection operation, collection operations hidden for Hydra only, or hidden for everyone) has no key, and neither have `error` and `constraintViolation`, which API Platform lists there.
+- Fail closed: without the Security component, entries behind a `security` expression vanish, as on the entrypoint. Without a current request, without the JSON-LD entrypoint normalizer, or when the decision throws, only the base entries remain.
+
+The contexts of the resource classes (`/api/contexts/<ShortName>`), `/api/contexts/Error` and `/api/contexts/ConstraintViolationList` are not filtered on purpose: they keep API Platform's content and headers and answer 200 also for a class the caller sees in no discovery document. A visible response may embed an object of a hidden class, and a JSON-LD client then needs that class's context to expand it. The consequence: a class context still names the property names of its class, and its 200 instead of a 404 reveals that the class exists. The filter removes names from the list in the Entrypoint context, it does not hide a class.
+
+### Cache headers and ETags of the Hydra documentation, the entrypoint and its context
+
+Filtered responses of the Hydra documentation, of the entrypoint (every format) and of the Entrypoint context `/api/contexts/Entrypoint` (with and without `.jsonld`) carry `Cache-Control: private` (`public` and `s-maxage` removed, other directives such as `max-age` kept) and `Vary: Authorization` (existing `Vary` values kept), also under a public cache configuration (`api_platform.http_cache.public: true`). All other JSON-LD contexts keep API Platform's headers. With the filter off, API Platform's headers stay. There is no per-grant-set cache for these documents: they are filtered on every request, and `openapi.cache_lifetime` applies to the OpenAPI document only.
+
+ETags follow the filtered content, so callers with different documents get different ETags and a conditional request never confirms another caller's document. API Platform computes the ETag of `/api/docs.jsonld` from the unfiltered body, before `HydraDocumentationFilterListener` replaces it; the listener therefore recomputes it from the final body (`xxh3`, strong, as API Platform's `AddHeadersProcessor` does) whenever the response already carries one. With `api_platform.defaults.cache_headers.etag: false` no ETag is added. The OpenAPI document, the entrypoint and the Entrypoint context are filtered before serialisation, so their ETags are derived from the filtered content already.
 
 ### Clients built on `@api-platform/api-doc-parser`
 
@@ -409,3 +423,4 @@ MIT © diemeisterei GmbH
 
 <!-- - revised 2026-11-30 (OpenAPI filter, guard test) -->
 <!-- - revised 2026-12-01 (release 0.10.0: discovery switches, Hydra documentation and entrypoint filter) -->
+<!-- - revised 2026-12-02 (release 0.11.0: Entrypoint context filter, ETag of the Hydra documentation) -->

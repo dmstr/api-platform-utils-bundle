@@ -155,16 +155,72 @@ final class OpenApiDocsCacheHeadersListenerTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function entrypointContexts(): iterable
+    {
+        yield '/api/contexts/Entrypoint' => ['/api/contexts/Entrypoint'];
+        yield '/api/contexts/Entrypoint.jsonld' => ['/api/contexts/Entrypoint.jsonld'];
+    }
+
+    #[DataProvider('entrypointContexts')]
+    public function testEntrypointContextBecomesPrivateAndVariesByAuthorization(string $uri): void
+    {
+        $response = $this->sharedResponse('application/ld+json; charset=utf-8');
+
+        $this->dispatch($this->contextRequest($uri, 'Entrypoint'), $response);
+
+        self::assertPrivateAndVaryingByAuthorization($response);
+        self::assertSame('600', $response->headers->getCacheControlDirective('max-age'));
+    }
+
+    public function testEntrypointContextSubRequestIsIgnored(): void
+    {
+        $response = $this->sharedResponse('application/ld+json');
+        $before = $response->headers->all();
+
+        $this->dispatch($this->contextRequest('/api/contexts/Entrypoint.jsonld', 'Entrypoint'), $response, HttpKernelInterface::SUB_REQUEST);
+
+        self::assertSame($before, $response->headers->all());
+    }
+
+    /**
+     * Contexts that are the same for every caller.
+     *
+     * @return iterable<string, array{0: string}>
+     */
+    public static function otherContexts(): iterable
+    {
+        yield 'class context' => ['Revier'];
+        yield 'Error' => ['Error'];
+        yield 'ConstraintViolationList' => ['ConstraintViolationList'];
+        yield 'lower-case entrypoint' => ['entrypoint'];
+    }
+
+    #[DataProvider('otherContexts')]
+    public function testOtherContextsAreUntouched(string $shortName): void
+    {
+        $response = $this->sharedResponse('application/ld+json');
+        $before = $response->headers->all();
+
+        $this->dispatch($this->contextRequest('/api/contexts/' . $shortName . '.jsonld', $shortName), $response);
+
+        self::assertSame($before, $response->headers->all());
+    }
+
+    /**
      * @return iterable<string, array{0: string, 1: string}>
      */
     public static function otherRoutes(): iterable
     {
-        yield 'JSON-LD context' => ['api_jsonld_context', 'application/ld+json'];
         yield 'genid' => ['api_genid', 'application/ld+json'];
         yield 'validation errors' => ['api_validation_errors', 'application/ld+json'];
         yield 'no route' => ['', 'application/ld+json'];
     }
 
+    /**
+     * Carries `shortName` `Entrypoint`: only the context route reads it.
+     */
     #[DataProvider('otherRoutes')]
     public function testOtherRoutesAreUntouched(string $route, string $contentType): void
     {
@@ -173,6 +229,7 @@ final class OpenApiDocsCacheHeadersListenerTest extends TestCase
             $request->attributes->set('_route', $route);
         }
         $request->attributes->set('_format', 'jsonld');
+        $request->attributes->set('shortName', 'Entrypoint');
         $request->setRequestFormat('jsonld');
         $response = $this->sharedResponse($contentType);
         $before = $response->headers->all();
@@ -262,6 +319,21 @@ final class OpenApiDocsCacheHeadersListenerTest extends TestCase
     }
 
     /**
+     * A request as the router leaves it for `api_jsonld_context`, which
+     * defaults `_format` to `jsonld` also without the `.jsonld` suffix.
+     */
+    private function contextRequest(string $uri, string $shortName): Request
+    {
+        $request = Request::create('https://api.example.test' . $uri);
+        $request->attributes->set('_route', 'api_jsonld_context');
+        $request->attributes->set('_format', 'jsonld');
+        $request->attributes->set('shortName', $shortName);
+        $request->setRequestFormat('jsonld');
+
+        return $request;
+    }
+
+    /**
      * A response as AddHeadersProcessor leaves it with the global
      * `api_platform.http_cache` defaults (public, s_maxage, vary).
      */
@@ -283,3 +355,4 @@ final class OpenApiDocsCacheHeadersListenerTest extends TestCase
 }
 
 // - revised 2026-11-30 (Hydra documentation and entrypoint marked private)
+// - revised 2026-12-02 (JSON-LD context of the entrypoint marked private)

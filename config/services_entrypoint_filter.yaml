@@ -31,4 +31,18 @@ services:
         <<: *entrypoint_filter
         decorates: 'api_platform.jsonapi.normalizer.entrypoint'
 
+    # JSON-LD context of the entrypoint (/api/contexts/Entrypoint): keeps
+    # the resource entries the caller's JSON-LD entrypoint links, decided by
+    # the decorated JSON-LD entrypoint normalizer above. Absent without the
+    # JSON-LD format, hence decoration_on_invalid: ignore.
+    dmstr_api_platform_utils.entrypoint_filter.jsonld_context:
+        class: Dmstr\ApiPlatformUtils\JsonLd\EntrypointContextFilter
+        decorates: 'api_platform.jsonld.context_builder'
+        decoration_on_invalid: ignore
+        arguments:
+            $decorated: '@.inner'
+            $resourceNameCollectionFactory: '@api_platform.metadata.resource.name_collection_factory'
+            $entrypointNormalizer: '@?api_platform.hydra.normalizer.entrypoint'
+
 # - revised 2026-11-30 (entrypoint link filter decorators)
+# - revised 2026-12-02 (entrypoint context filter decorator)

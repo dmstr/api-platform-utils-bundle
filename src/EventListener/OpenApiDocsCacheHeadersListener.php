@@ -18,7 +18,9 @@ use Symfony\Component\HttpKernel\Event\ResponseEvent;
  * With the discovery documents filtered per caller (OpenAPI:
  * {@see \Dmstr\ApiPlatformUtils\OpenApi\SecurityFilteredOpenApiFactory},
  * Hydra documentation: {@see HydraDocumentationFilterListener}, entrypoint:
- * {@see \Dmstr\ApiPlatformUtils\Serializer\EntrypointLinkFilterNormalizer})
+ * {@see \Dmstr\ApiPlatformUtils\Serializer\EntrypointLinkFilterNormalizer},
+ * JSON-LD context of the entrypoint:
+ * {@see \Dmstr\ApiPlatformUtils\JsonLd\EntrypointContextFilter})
  * the response differs per `Authorization` header, but API Platform's
  * `AddHeadersProcessor` puts the global `api_platform.http_cache` defaults
  * (`public`, `s_maxage`) on these responses too, so a shared cache could
@@ -43,7 +45,12 @@ use Symfony\Component\HttpKernel\Event\ResponseEvent;
  *    with a `Get` on {@see OpenApi}::class (the originally requested
  *    operation moves to `_api_requested_operation`). Such a request has the
  *    request format `html` and an `_api_operation` whose class is
- *    {@see OpenApi}.
+ *    {@see OpenApi};
+ * 4. the route `api_jsonld_context` (`/contexts/{shortName}.{_format}`)
+ *    with the route attribute `shortName` exactly `Entrypoint` (with and
+ *    without `.jsonld`): the keys it lists depend on the caller. Class
+ *    contexts, `Error` and `ConstraintViolationList` are the same for
+ *    every caller and keep their headers.
  *
  * Every other response, including sub-requests, is left untouched.
  * Registered only while `discovery.filter_operations_by_security` is on.
@@ -57,6 +64,11 @@ final class OpenApiDocsCacheHeadersListener
 
     /** every format of this route is filtered per caller */
     public const string ENTRYPOINT_ROUTE = 'api_entrypoint';
+
+    public const string CONTEXT_ROUTE = 'api_jsonld_context';
+
+    /** `shortName` of the only context on CONTEXT_ROUTE filtered per caller */
+    public const string ENTRYPOINT_CONTEXT = 'Entrypoint';
 
     /** route `_format` values of `api_doc` that serve OpenAPI, HTML or Hydra */
     private const array DOCS_FORMATS = ['jsonopenapi', 'yamlopenapi', 'json', 'html', 'jsonld'];
@@ -80,6 +92,7 @@ final class OpenApiDocsCacheHeadersListener
         $response = $event->getResponse();
         if (!$this->isDocsResponse($request, $response)
             && !$this->isEntrypoint($request)
+            && !$this->isEntrypointContext($request)
             && !$this->isSwaggerUi($request)) {
             return;
         }
@@ -122,6 +135,12 @@ final class OpenApiDocsCacheHeadersListener
         return self::ENTRYPOINT_ROUTE === $request->attributes->get('_route');
     }
 
+    private function isEntrypointContext(Request $request): bool
+    {
+        return self::CONTEXT_ROUTE === $request->attributes->get('_route')
+            && self::ENTRYPOINT_CONTEXT === $request->attributes->get('shortName');
+    }
+
     private function isSwaggerUi(Request $request): bool
     {
         $operation = $request->attributes->get('_api_operation');
@@ -134,3 +153,4 @@ final class OpenApiDocsCacheHeadersListener
 }
 
 // - revised 2026-11-30 (Hydra documentation and entrypoint marked private)
+// - revised 2026-12-02 (JSON-LD context of the entrypoint marked private)

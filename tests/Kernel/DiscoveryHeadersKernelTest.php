@@ -13,11 +13,14 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Cache headers of the per-caller Hydra documentation (on
- * {@see HydraFilterTestKernel}, `hydra:` prefix) and of the entrypoint in
- * JSON-LD, HAL and JSON:API (on {@see EntrypointFilterTestKernel}): with
+ * {@see HydraFilterTestKernel}, `hydra:` prefix), of the entrypoint in
+ * JSON-LD, HAL and JSON:API and of its JSON-LD context
+ * `/api/contexts/Entrypoint` (on {@see EntrypointFilterTestKernel}): with
  * the filter on they are `Cache-Control: private` with
  * `Vary: Authorization`, also under a public HTTP cache configuration;
- * with the filter off API Platform's headers stay as they are.
+ * with the filter off API Platform's headers stay as they are. Class
+ * contexts, `Error` and `ConstraintViolationList` are the same for every
+ * caller and keep API Platform's headers with the filter on, too.
  *
  * Runs in separate processes: the suite's other kernels already fill most
  * of the default 128 MB memory limit, and every compiled container stays
@@ -77,6 +80,8 @@ final class DiscoveryHeadersKernelTest extends WebTestCase
         yield '/api/index.jsonld' => ['/api/index.jsonld', 'application/ld+json'];
         yield '/api/index.jsonhal' => ['/api/index.jsonhal', 'application/hal+json'];
         yield '/api/index.jsonapi' => ['/api/index.jsonapi', 'application/vnd.api+json'];
+        yield '/api/contexts/Entrypoint' => ['/api/contexts/Entrypoint', 'application/ld+json'];
+        yield '/api/contexts/Entrypoint.jsonld' => ['/api/contexts/Entrypoint.jsonld', 'application/ld+json'];
     }
 
     #[DataProvider('entrypoints')]
@@ -129,6 +134,8 @@ final class DiscoveryHeadersKernelTest extends WebTestCase
         yield 'entrypoint' => [HydraFilterTestKernel::class, HydraFilterTestKernel::ENV_FILTER_OFF, '/api'];
         yield 'entrypoint, HAL' => [EntrypointFilterTestKernel::class, EntrypointFilterTestKernel::ENV_FILTER_OFF, '/api/index.jsonhal'];
         yield 'entrypoint, JSON:API' => [EntrypointFilterTestKernel::class, EntrypointFilterTestKernel::ENV_FILTER_OFF, '/api/index.jsonapi'];
+        yield 'entrypoint context' => [EntrypointFilterTestKernel::class, EntrypointFilterTestKernel::ENV_FILTER_OFF, '/api/contexts/Entrypoint'];
+        yield 'entrypoint context, .jsonld' => [EntrypointFilterTestKernel::class, EntrypointFilterTestKernel::ENV_FILTER_OFF, '/api/contexts/Entrypoint.jsonld'];
     }
 
     /**
@@ -143,6 +150,60 @@ final class DiscoveryHeadersKernelTest extends WebTestCase
 
         self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
         self::assertSame(['Accept'], $response->getVary());
+    }
+
+    /**
+     * Contexts that are the same for every caller.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function unfilteredContexts(): iterable
+    {
+        yield 'class context (admin only)' => ['/api/contexts/Vault'];
+        yield 'class context, .jsonld' => ['/api/contexts/Vault.jsonld'];
+        yield 'Error' => ['/api/contexts/Error'];
+        yield 'ConstraintViolationList' => ['/api/contexts/ConstraintViolationList'];
+    }
+
+    #[DataProvider('unfilteredContexts')]
+    public function testUnfilteredContextsKeepTheirHeadersWithTheFilterOn(string $uri): void
+    {
+        $off = self::headersOf(self::get(self::clientFor(EntrypointFilterTestKernel::class, EntrypointFilterTestKernel::ENV_FILTER_OFF), $uri, 'member'));
+        $on = self::headersOf(self::get(self::clientFor(EntrypointFilterTestKernel::class, EntrypointFilterTestKernel::ENV_FILTER), $uri, 'member'));
+
+        self::assertSame($off, $on);
+        self::assertSame(['Accept'], $on['vary'] ?? null);
+    }
+
+    /**
+     * Under a public HTTP cache configuration they stay shared.
+     */
+    #[DataProvider('unfilteredContexts')]
+    public function testUnfilteredContextsStaySharedUnderAPublicCache(string $uri): void
+    {
+        $client = self::clientFor(EntrypointFilterTestKernel::class, EntrypointFilterTestKernel::ENV_PUBLIC_CACHE);
+
+        foreach (self::CALLERS as $caller) {
+            $response = self::get($client, $uri, $caller);
+            self::assertSame(200, $response->getStatusCode(), $caller . ': ' . $response->getContent());
+            self::assertSame('max-age=60, public, s-maxage=120', $response->headers->get('Cache-Control'), $caller);
+            self::assertSame(['Accept'], $response->getVary(), $caller);
+        }
+    }
+
+    /**
+     * Response headers without `Date`, which differs between two requests.
+     *
+     * @return array<string, list<string|null>>
+     */
+    private static function headersOf(Response $response): array
+    {
+        self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+        $headers = $response->headers->all();
+        unset($headers['date']);
+        ksort($headers);
+
+        return $headers;
     }
 
     /**
@@ -176,3 +237,5 @@ final class DiscoveryHeadersKernelTest extends WebTestCase
         self::assertContains('Authorization', $response->getVary(), $caller);
     }
 }
+
+// - revised 2026-12-02 (JSON-LD context of the entrypoint marked private)

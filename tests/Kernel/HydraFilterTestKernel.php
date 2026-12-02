@@ -43,7 +43,9 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\param;
  * - {@see self::ENV_REFERENCES}: as {@see self::ENV_FILTER}, but every
  *   user also has {@see self::ROLE_REFERENCE}, which the reference
  *   fixtures (`Gadget`, `Gizmo`, `Widget`) require; in every other
- *   environment they are removed for every caller.
+ *   environment they are removed for every caller;
+ * - {@see self::ENV_NO_ETAG}: as {@see self::ENV_FILTER}, but
+ *   `defaults.cache_headers.etag: false`.
  */
 final class HydraFilterTestKernel extends Kernel
 {
@@ -60,6 +62,7 @@ final class HydraFilterTestKernel extends Kernel
     public const string ENV_TAMPER = 'hydra_filter_tamper';
     public const string ENV_NO_SECURITY = 'hydra_filter_no_security';
     public const string ENV_REFERENCES = 'hydra_filter_references';
+    public const string ENV_NO_ETAG = 'hydra_filter_no_etag';
 
     public const string ROLE_REFERENCE = 'ROLE_REFERENCE';
 
@@ -147,7 +150,7 @@ final class HydraFilterTestKernel extends Kernel
             'formats' => ['jsonld' => ['application/ld+json']],
             'serializer' => ['hydra_prefix' => self::ENV_UNPREFIXED !== $this->environment],
             'mapping' => ['paths' => [self::FIXTURES_DIR . '/Resource']],
-        ]);
+        ] + (self::ENV_NO_ETAG === $this->environment ? ['defaults' => ['cache_headers' => ['etag' => false]]] : []));
 
         $discovery = [];
         if (self::ENV_HIDE_OBJECT === $this->environment) {
@@ -195,3 +198,4 @@ final class HydraFilterTestKernel extends Kernel
     }
 }
 // - revised 2026-12-01 (environment for references to removed classes)
+// - revised 2026-12-02 (environment without ETag)

@@ -11,6 +11,7 @@ use Dmstr\ApiPlatformUtils\Hydra\HydraDocumentationFilter;
 use Dmstr\ApiPlatformUtils\Service\OperationAccessDecider;
 use Dmstr\ApiPlatformUtils\Service\OperationAccessMemo;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 
@@ -31,8 +32,12 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * Runs after the enrichment of
  * {@see \Dmstr\ApiPlatformUtils\EventSubscriber\HydraDocumentationSubscriber}
  * (-32) and before the cache headers of
- * {@see OpenApiDocsCacheHeadersListener} (-1010). Response headers are not
- * touched.
+ * {@see OpenApiDocsCacheHeadersListener} (-1010). The only header it
+ * touches is the ETag: API Platform computed it from the unfiltered body,
+ * so whenever the body is replaced and the response carries an ETag, it is
+ * recomputed from the final body the way API Platform does
+ * (`xxh3`, strong). Without that, callers with different documents would
+ * share one ETag. With `cache_headers.etag: false` none is added.
  *
  * Keeps no per-caller state: one {@see OperationAccessMemo} per response,
  * dropped afterwards.
@@ -82,7 +87,7 @@ final class HydraDocumentationFilterListener implements EventSubscriberInterface
         }
 
         if (!HydraDocumentationFilter::isFilterable($document)) {
-            $response->setContent(self::encode(HydraDocumentationFilter::emptyDocument($document)));
+            self::replaceContent($response, self::encode(HydraDocumentationFilter::emptyDocument($document)));
 
             return;
         }
@@ -101,7 +106,19 @@ final class HydraDocumentationFilterListener implements EventSubscriberInterface
             $filtered = HydraDocumentationFilter::emptyDocument($document);
         }
 
-        $response->setContent(self::encode($filtered));
+        self::replaceContent($response, self::encode($filtered));
+    }
+
+    /**
+     * Sets the body and, if the response already carries an ETag, replaces
+     * it by the one API Platform's AddHeadersProcessor computes for it.
+     */
+    private static function replaceContent(Response $response, string $content): void
+    {
+        $response->setContent($content);
+        if (null !== $response->getEtag()) {
+            $response->setEtag(hash('xxh3', $content));
+        }
     }
 
     /**
@@ -117,3 +134,5 @@ final class HydraDocumentationFilterListener implements EventSubscriberInterface
         return (string) json_encode(HydraDocumentationFilter::emptyDocument($document), \JSON_PARTIAL_OUTPUT_ON_ERROR);
     }
 }
+
+// - revised 2026-12-02 (ETag recomputed from the filtered body)
