@@ -51,6 +51,7 @@ final class DiscoveryConfigurationTest extends TestCase
         OpenApiDocumentCache::class,
         SwaggerUiPreselectionProcessor::class,
         OpenApiDocsCacheHeadersListener::class,
+        'dmstr_api_platform_utils.entrypoint_filter.jsonld_context',
     ];
 
     /** @var list<string> */
@@ -368,3 +369,5 @@ final class DiscoveryConfigurationTest extends TestCase
         }
     }
 }
+
+// - revised 2026-12-02 (entrypoint context filter decorator in the service list)
