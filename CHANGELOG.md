@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.6.1 (2026-12-08)
+
+### Fixed
+
+- `UuidSearchFilter` binds UUID lists (`IN (...)`, e.g. `?relation[]=…`) per platform, with the same decision as the Doctrine bridge's UID types: RFC 4122 strings with `ArrayParameterType::STRING` on platforms with a native GUID type (PostgreSQL `uuid`), 16-byte binaries with `ArrayParameterType::BINARY` everywhere else. They were always bound as binary, so `exact` filters on UUID relations failed on PostgreSQL. MySQL, MariaDB and SQLite are unchanged; single values keep the `uuid` type.
+- `UuidResolver` resolves partial ids of `guid` identifiers on PostgreSQL through the native SQL lookup with a `::text` cast: `guid` is a native `uuid` column there, and the DQL `LIKE` failed with `operator does not exist: uuid ~~ unknown`. Other platforms keep the DQL `LIKE`.
+
 ## 0.6.0 (2026-10-15)
 
 ### Added

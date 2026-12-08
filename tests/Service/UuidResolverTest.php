@@ -6,6 +6,7 @@ declare(strict_types=1);
 namespace Dmstr\ApiPlatformUtils\Tests\Service;
 
 use Dmstr\ApiPlatformUtils\Service\UuidResolver;
+use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\DBAL\Platforms\MySQL80Platform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use PHPUnit\Framework\TestCase;
@@ -34,5 +35,23 @@ final class UuidResolverTest extends TestCase
 
         self::assertStringContainsString('BIN_TO_UUID(id)', $sql);
         self::assertStringContainsString('HEX(id)', $sql);
+    }
+
+    public function testGuidIdUsesStringLookupOnMysql(): void
+    {
+        self::assertTrue(UuidResolver::usesStringLookup('guid', new MySQL80Platform()));
+        self::assertTrue(UuidResolver::usesStringLookup('guid', new MariaDBPlatform()));
+    }
+
+    public function testGuidIdUsesNativeLookupOnPostgresql(): void
+    {
+        // `guid` is a native `uuid` column on PostgreSQL: no LIKE operator.
+        self::assertFalse(UuidResolver::usesStringLookup('guid', new PostgreSQLPlatform()));
+    }
+
+    public function testUuidIdUsesNativeLookupOnEveryPlatform(): void
+    {
+        self::assertFalse(UuidResolver::usesStringLookup('uuid', new MySQL80Platform()));
+        self::assertFalse(UuidResolver::usesStringLookup('uuid', new PostgreSQLPlatform()));
     }
 }
