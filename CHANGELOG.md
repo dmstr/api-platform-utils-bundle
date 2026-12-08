@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.11.1 (2026-12-08)
+
+PostgreSQL fixes for UUID lookups. The same fix is available for the 0.6 line as 0.6.1.
+
+### Fixed
+
+- `UuidSearchFilter` binds UUID lists (`IN (...)`, e.g. `?relation[]=…`) per platform, with the same decision as the Doctrine bridge's UID types: RFC 4122 strings with `ArrayParameterType::STRING` on platforms with a native GUID type (PostgreSQL `uuid`), 16-byte binaries with `ArrayParameterType::BINARY` everywhere else. They were always bound as binary, so `exact` filters on UUID relations failed on PostgreSQL. MySQL, MariaDB and SQLite are unchanged; single values keep the `uuid` type.
+- `UuidResolver` resolves partial ids of `guid` identifiers on PostgreSQL through the native SQL lookup with a `::text` cast: `guid` is a native `uuid` column there, and the DQL `LIKE` failed with `operator does not exist: uuid ~~ unknown`. Other platforms keep the DQL `LIKE`.
+
 ## 0.11.0 (2026-12-02)
 
 Closes issue #21: the last discovery document follows the per-caller filter, the JSON-LD context of the entrypoint `/api/contexts/Entrypoint`. **The observable break of this release:** `/api/contexts/Entrypoint` lists only the resources whose link the caller's JSON-LD entrypoint `/api` shows, and it is smaller than API Platform's for every caller, also for one with all rights. No configuration key was added; `discovery.filter_operations_by_security: false` restores API Platform's context.
