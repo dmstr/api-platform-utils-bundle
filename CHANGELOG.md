@@ -2,6 +2,13 @@
 
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- OpenAPI document without paths (issue #29): a caller who may execute no operation got `"paths":[]` from `/api/docs.jsonopenapi`, but OpenAPI defines `paths` as an object. API Platform's `OpenApiNormalizer` turns the `Paths` model into a plain PHP array, so an empty one is encoded as a JSON list; the per-caller filter makes such a document common. The new `Dmstr\ApiPlatformUtils\OpenApi\Filter\EmptyPathsNormalizer` (registered only with `discovery.filter_operations_by_security: true`, decorating `api_platform.openapi.normalizer` directly, absent with `api_platform.enable_swagger: false`) returns an empty `paths` as an empty `\ArrayObject` for the formats `json` and `jsonopenapi`, which JSON encodes as `{}`, also with `spec_version=3.0.0`. The spec Swagger UI embeds is normalised through the same serializer with format `json`, so it follows, but no test renders it. `/api/docs.yamlopenapi` already wrote `paths: {  }` and is unchanged; a document with paths is unchanged (same body and therefore same ETag and length, same `Cache-Control` and `Vary`). Consumer action: none for PHP consumers, both forms decode to `[]`; the ETag of a document without paths changes because its body changes, so a cached copy of it is fetched once more. While the filter is on, `api:openapi:export` of an API without any path also writes `"paths": {}`, and with `--yaml` `paths: {  }` instead of `paths: []`. Code that calls `normalize($openApi, 'json'|'jsonopenapi')` itself gets an `\ArrayObject` instead of `[]` for an empty `paths`.
+- PHP 8.5 deprecations of `SplObjectStorage::contains()` and `SplObjectStorage::attach()` in `OpenApiDocumentFilter`, replaced by `offsetExists()` and `offsetSet()`.
+
 ## 0.11.0 (2026-12-02)
 
 Closes issue #21: the last discovery document follows the per-caller filter, the JSON-LD context of the entrypoint `/api/contexts/Entrypoint`. **The observable break of this release:** `/api/contexts/Entrypoint` lists only the resources whose link the caller's JSON-LD entrypoint `/api` shows, and it is smaller than API Platform's for every caller, also for one with all rights. No configuration key was added; `discovery.filter_operations_by_security: false` restores API Platform's context.
