@@ -224,10 +224,10 @@ class OpenApiDocumentFilter
         if (!\is_object($value) || $value instanceof \Closure || $value instanceof \UnitEnum) {
             return;
         }
-        if ($visited->contains($value)) {
+        if ($visited->offsetExists($value)) {
             return;
         }
-        $visited->attach($value);
+        $visited->offsetSet($value);
 
         if ($value instanceof \ArrayObject) {
             foreach ($value->getArrayCopy() as $item) {
