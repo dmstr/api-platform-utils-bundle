@@ -100,6 +100,7 @@ The container build fails with an `InvalidConfigurationException` when:
 - **Paths**: a path without a remaining operation disappears; on a path with several methods each method is decided on its own. Paths that another decorator adds without an API Platform operation behind them are decided by `access_control` alone.
 - **Schemas and tags**: `components.schemas` that only hidden operations referenced are removed (transitively via `$ref`), a schema still referenced by a visible operation stays. The global `tags` list keeps only tags of remaining operations, configured tags included. The short name of a fully hidden resource therefore appears nowhere in the caller's document.
 - **For everyone**: `components.securitySchemes` and the global `security` requirement are never removed, also when no operation remains, so Swagger UI can still offer the login.
+- **No operation left**: a caller who may execute no operation gets a document without paths, encoded as `"paths":{}` in the JSON formats (API Platform alone writes `"paths":[]` for a document without paths, which is no valid Paths Object).
 - **Webhooks**: decided by their `security` expression only; `access_control` does not apply to a request the API sends.
 
 The console has no caller: without a main request (`api:openapi:export`, a factory call from a command) the document is returned unfiltered.

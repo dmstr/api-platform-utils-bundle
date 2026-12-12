@@ -20,6 +20,20 @@ services:
     # Pure document filter: removes denied operations, prunes schemas and tags.
     Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentFilter: ~
 
+    # Writes an empty "paths" as {} instead of [] in the JSON formats: a
+    # caller who may execute no operation gets a document without paths.
+    # Wraps API Platform's whole OpenAPI normalizer chain: the reference
+    # resolves to its outermost step (api_gateway, legacy spec_version
+    # downgrade, depending on the API Platform version). Not a "decorates":
+    # those steps keep their own serializer.normalizer tags, so a decorator
+    # of the base service would rank below them and never be asked. The
+    # priority ranks it above them (API Platform tags them with 0 and -795).
+    Dmstr\ApiPlatformUtils\OpenApi\Filter\EmptyPathsNormalizer:
+        arguments:
+            $decorated: '@api_platform.openapi.normalizer'
+        tags:
+            - { name: serializer.normalizer, priority: !php/const Dmstr\ApiPlatformUtils\OpenApi\Filter\EmptyPathsNormalizer::PRIORITY }
+
     # Outermost decorator of the OpenAPI factory, so it sees the paths and
     # security schemes added by all other decorators (JwtSecurityDecorator
     # runs at -10).

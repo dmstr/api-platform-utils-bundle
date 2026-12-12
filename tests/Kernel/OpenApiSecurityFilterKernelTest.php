@@ -228,6 +228,65 @@ final class OpenApiSecurityFilterKernelTest extends OpenApiFilterKernelTestCase
         self::assertContains('Console', array_column($admin['tags'], 'name'));
     }
 
+    /**
+     * The anonymous caller of the locked variant may execute no operation,
+     * so its document has no path. OpenAPI defines `paths` as an object;
+     * the raw body is checked because a decoded array cannot tell `[]`
+     * from `{}`.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function jsonDocumentUris(): iterable
+    {
+        yield 'jsonopenapi' => ['/api/docs.jsonopenapi'];
+        yield 'jsonopenapi as OpenAPI 3.0' => ['/api/docs.jsonopenapi?spec_version=3.0.0'];
+    }
+
+    #[DataProvider('jsonDocumentUris')]
+    public function testDocumentWithoutVisibleOperationsSerialisesPathsAsAnObject(string $uri): void
+    {
+        $client = self::clientFor(SecurityTestKernel::ENV_LOCKED);
+
+        $response = self::get($client, $uri, self::ANONYMOUS);
+        self::assertSame(200, $response->getStatusCode());
+        $json = (string) $response->getContent();
+
+        self::assertStringContainsString('"paths":{}', $json);
+        self::assertStringNotContainsString('"paths":[]', $json);
+        // the other map the filter can empty stays an object as well
+        self::assertStringContainsString('"schemas":{}', $json);
+        self::assertSame([], self::operationsOf(json_decode($json, true, 512, \JSON_THROW_ON_ERROR)));
+    }
+
+    public function testDocumentWithoutVisibleOperationsKeepsAnEmptyYamlMap(): void
+    {
+        $client = self::clientFor(SecurityTestKernel::ENV_LOCKED);
+
+        $response = self::get($client, '/api/docs.yamlopenapi', self::ANONYMOUS);
+        self::assertSame(200, $response->getStatusCode());
+
+        self::assertStringContainsString('paths: {  }', (string) $response->getContent());
+    }
+
+    public function testDocumentWithVisibleOperationsKeepsItsPaths(): void
+    {
+        $client = self::clientFor(SecurityTestKernel::ENV_LOCKED);
+
+        $response = self::get($client, '/api/docs.jsonopenapi', 'member');
+        self::assertSame(200, $response->getStatusCode());
+        $json = (string) $response->getContent();
+
+        self::assertMatchesRegularExpression('#"paths":\{"\\\\/api\\\\/#', $json);
+        self::assertSame([
+            'GET /api/admin/consoles',
+            'GET /api/foreign/private',
+            'GET /api/foreign/status',
+            'GET /api/memos/{id}',
+            'PATCH /api/memos/{id}',
+            'POST /api/pamphlets',
+        ], self::operationsOf(json_decode($json, true, 512, \JSON_THROW_ON_ERROR)));
+    }
+
     public function testFactoryWithoutRequestReturnsTheUnfilteredDocument(): void
     {
         self::bootKernel(['environment' => SecurityTestKernel::ENV_FILTER]);
