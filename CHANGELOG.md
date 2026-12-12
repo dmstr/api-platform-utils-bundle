@@ -2,6 +2,13 @@
 
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- OpenAPI document without paths (issue #29): a caller who may execute no operation got `"paths":[]` from `/api/docs.jsonopenapi`, but OpenAPI defines `paths` as an object. API Platform's `OpenApiNormalizer` turns the `Paths` model into a plain PHP array, so an empty one is encoded as a JSON list; the per-caller filter makes such a document common. The new `Dmstr\ApiPlatformUtils\OpenApi\Filter\EmptyPathsNormalizer` (registered only with `discovery.filter_operations_by_security: true`, `serializer.normalizer` priority 16, wrapping `api_platform.openapi.normalizer`) writes an empty `paths` as `{}` in the formats `json` and `jsonopenapi`, also with `spec_version=3.0.0` and in the spec embedded in Swagger UI. YAML (`yamlopenapi`) already wrote `paths: {  }` and is unchanged; a document with paths is unchanged. PHP consumers see no difference, both forms decode to `[]`.
+- PHP 8.5 deprecations of `SplObjectStorage::contains()` and `SplObjectStorage::attach()` in `OpenApiDocumentFilter`, replaced by `offsetExists()` and `offsetSet()`.
+
 ## 0.11.0 (2026-12-02)
 
 Closes issue #21: the last discovery document follows the per-caller filter, the JSON-LD context of the entrypoint `/api/contexts/Entrypoint`. **The observable break of this release:** `/api/contexts/Entrypoint` lists only the resources whose link the caller's JSON-LD entrypoint `/api` shows, and it is smaller than API Platform's for every caller, also for one with all rights. No configuration key was added; `discovery.filter_operations_by_security: false` restores API Platform's context.
