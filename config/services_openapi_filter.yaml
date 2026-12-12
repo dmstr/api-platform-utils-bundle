@@ -22,17 +22,21 @@ services:
 
     # Writes an empty "paths" as {} instead of [] in the JSON formats: a
     # caller who may execute no operation gets a document without paths.
-    # Wraps API Platform's whole OpenAPI normalizer chain: the reference
-    # resolves to its outermost step (api_gateway, legacy spec_version
-    # downgrade, depending on the API Platform version). Not a "decorates":
-    # those steps keep their own serializer.normalizer tags, so a decorator
-    # of the base service would rank below them and never be asked. The
-    # priority ranks it above them (API Platform tags them with 0 and -795).
+    # Innermost decorator of API Platform's OpenApiNormalizer: at decoration
+    # priority 0 it sits directly around it, below API Platform's own steps
+    # (ApiGatewayNormalizer decorates at -1, LegacyOpenApiNormalizer wraps
+    # that), so whichever of them the serializer picks calls through it.
+    # No own serializer.normalizer tag: the tagged steps stay API Platform's.
+    # A lower priority would put it outside ApiGatewayNormalizer with only
+    # the base service's tag (-795), ranked below the steps tagged 0, and it
+    # would not be called. Absent without API Platform's OpenAPI support
+    # (enable_swagger: false), hence decoration_on_invalid: ignore.
     Dmstr\ApiPlatformUtils\OpenApi\Filter\EmptyPathsNormalizer:
+        decorates: 'api_platform.openapi.normalizer'
+        decoration_priority: 0
+        decoration_on_invalid: ignore
         arguments:
-            $decorated: '@api_platform.openapi.normalizer'
-        tags:
-            - { name: serializer.normalizer, priority: !php/const Dmstr\ApiPlatformUtils\OpenApi\Filter\EmptyPathsNormalizer::PRIORITY }
+            $decorated: '@.inner'
 
     # Outermost decorator of the OpenAPI factory, so it sees the paths and
     # security schemes added by all other decorators (JwtSecurityDecorator

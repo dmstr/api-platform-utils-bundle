@@ -58,7 +58,14 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
  * - {@see self::ENV_SHARED_A}, {@see self::ENV_SHARED_B}: like ENV_FILTER,
  *   but the bundle's cache pool lives in one directory and namespace shared
  *   by both. B differs from A in the API title and in one
- *   `access_control` rule that no anonymous decision depends on.
+ *   `access_control` rule that no anonymous decision depends on;
+ * - {@see self::ENV_SWAGGER_OFF}: filter on, but API Platform's OpenAPI
+ *   support off (`enable_swagger: false`, no Swagger UI, no
+ *   {@see ForeignPathDecorator}): API Platform registers no OpenAPI
+ *   factory and no OpenAPI normalizer;
+ * - {@see self::ENV_NO_PATHS}: filter on, no resource and no
+ *   {@see ForeignPathDecorator}, so even the unfiltered document has no
+ *   path.
  */
 final class SecurityTestKernel extends Kernel
 {
@@ -72,6 +79,8 @@ final class SecurityTestKernel extends Kernel
     public const string ENV_LOCKED = 'openapi_filter_locked';
     public const string ENV_SHARED_A = 'openapi_filter_shared_a';
     public const string ENV_SHARED_B = 'openapi_filter_shared_b';
+    public const string ENV_SWAGGER_OFF = 'openapi_filter_swagger_off';
+    public const string ENV_NO_PATHS = 'openapi_filter_no_paths';
 
     public const string TITLE = 'Filter Test API';
     public const string TITLE_B = 'Filter Test API B';
@@ -202,12 +211,13 @@ final class SecurityTestKernel extends Kernel
         $container->extension('api_platform', [
             'title' => self::ENV_SHARED_B === $this->environment ? self::TITLE_B : self::TITLE,
             'version' => '1.0.0',
-            'enable_swagger_ui' => true,
+            'enable_swagger' => self::ENV_SWAGGER_OFF !== $this->environment,
+            'enable_swagger_ui' => self::ENV_SWAGGER_OFF !== $this->environment,
             'enable_re_doc' => false,
             'enable_docs' => true,
             // html: Swagger UI also answers a text/html request on a resource URL
             'formats' => ['jsonld' => ['application/ld+json'], 'html' => ['text/html']],
-            'mapping' => ['paths' => [self::FIXTURES_DIR . '/Resource']],
+            'mapping' => ['paths' => self::ENV_NO_PATHS === $this->environment ? [] : [self::FIXTURES_DIR . '/Resource']],
             'http_cache' => ['public' => true],
             'defaults' => $defaults,
         ]);
@@ -234,9 +244,11 @@ final class SecurityTestKernel extends Kernel
             ->factory([self::class, 'createTwig']);
         $services->set(FixtureProvider::class)->tag('api_platform.state_provider');
         $services->set(FixtureProcessor::class)->tag('api_platform.state_processor');
-        $services->set(ForeignPathDecorator::class)
-            ->decorate('api_platform.openapi.factory', null, ForeignPathDecorator::DECORATION_PRIORITY)
-            ->args([service('.inner')]);
+        if (!\in_array($this->environment, [self::ENV_SWAGGER_OFF, self::ENV_NO_PATHS], true)) {
+            $services->set(ForeignPathDecorator::class)
+                ->decorate('api_platform.openapi.factory', null, ForeignPathDecorator::DECORATION_PRIORITY)
+                ->args([service('.inner')]);
+        }
 
         if (self::ENV_FILTER_OFF !== $this->environment) {
             $services->set(OpenApiDocumentFilter::class, CountingDocumentFilter::class);

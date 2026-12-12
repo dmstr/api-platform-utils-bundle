@@ -16,18 +16,17 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
  * execute no operation gets it. This decorator replaces the empty array by
  * an empty `\ArrayObject`, which the JSON encoder writes as `{}`.
  *
- * Only the JSON formats are touched. The YAML encoder already writes an
- * empty array as an empty map and would write an `\ArrayObject` as `null`.
- * A non-empty `paths` is never touched.
+ * Only the formats `json` and `jsonopenapi` are touched. The `yamlopenapi`
+ * encoder already writes an empty array as an empty map and would write an
+ * `\ArrayObject` as `null`. A non-empty `paths` is never touched.
+ *
+ * It decorates API Platform's `OpenApiNormalizer` directly, so API
+ * Platform's own outer steps (API Gateway, OpenAPI 3.0 downgrade) receive
+ * the `\ArrayObject` for an empty `paths`; both iterate it, which works the
+ * same for an empty `\ArrayObject` as for an empty array.
  */
 final class EmptyPathsNormalizer implements NormalizerInterface
 {
-    /**
-     * `serializer.normalizer` priority: above every step of API Platform's
-     * OpenAPI normalizer chain, which carry 0 and -795.
-     */
-    public const int PRIORITY = 16;
-
     /** Formats of API Platform's OpenApiNormalizer that are JSON-encoded */
     private const array JSON_FORMATS = ['json', 'jsonopenapi'];
 
