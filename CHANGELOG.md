@@ -1,6 +1,25 @@
-<!-- file generated with AI assistance: Claude Code - 2026-07-22, revised 2026-10-08 13:37:13 UTC -->
+<!-- file generated with AI assistance: Claude Code - 2026-07-22 -->
 
 # Changelog
+
+## [Unreleased]
+
+### Changed
+
+- README restructured into Introduction, Installation, Configuration, Usage and Features; the details moved to `docs/` (configuration, discovery filter, guard test, Hydra operations, custom actions, sorting, schema enhancements, UUIDs and encryption, console commands, upgrading, development). New in the documentation: the patched `/api/docs.jsonld` with `rdfs:label`, the manual wiring of `IriReferenceArraySchemaFactory`, `IriReferenceArrayPersistProcessor` and `JwtSecurityDecorator`, `UuidSearchFilter`, the partial UUID item provider and the console commands.
+- `config:dump-reference` states which keys have no effect (`credential_encryption.enabled`, `relation_field_decorator.enabled` and `.decoration_priority`, `hydra_operations.enabled` and `.event_priority`), and that `credential_encryption.key` takes 32 raw bytes, not base64.
+- The package description names the per-caller discovery filter.
+- Comments and test data use neutral examples instead of internal names and German data.
+
+### Fixed
+
+- `docker compose run --rm php` ran out of memory in the kernel tests (128M default of the image); the runner now uses 512M.
+- `composer.json` suggests `dmstr/openapi-json-schema-bundle`, which `AbstractJsonSchemaInputCommand` needs.
+- Docblocks named a nonexistent `IriReferenceArrayDenormalizer`, `App\` classes and the wrong cipher (`crypto_secretbox` is XSalsa20-Poly1305).
+
+### Added
+
+- `LICENSE` file (MIT, as declared in `composer.json`).
 
 ## 0.11.0 (2026-12-02)
 
@@ -168,7 +187,4 @@ Part of issue #21 (the filtering of the Hydra documentation `/api/docs.jsonld` s
 
 See git history.
 
-<!-- - revised 2026-11-30 (release 0.8.2) -->
-<!-- - revised 2026-11-30 (release 0.9.0: OpenAPI filter, guard test) -->
-<!-- - revised 2026-12-01 (release 0.10.0: discovery switches, Hydra documentation and entrypoint filter) -->
-<!-- - revised 2026-12-02 (release 0.11.0: Entrypoint context filter, ETag of the Hydra documentation) -->
+[Unreleased]: https://github.com/dmstr/api-platform-utils-bundle/compare/0.11.0...HEAD
