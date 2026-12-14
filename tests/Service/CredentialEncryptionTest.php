@@ -73,6 +73,15 @@ final class CredentialEncryptionTest extends TestCase
         $service->decrypt($tampered);
     }
 
+    public function testDecryptRejectsTruncatedPayload(): void
+    {
+        $service = new CredentialEncryption(self::KEY);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Decryption failed');
+        $service->decrypt(base64_encode('too short'));
+    }
+
     public function testDecryptWithWrongKeyFails(): void
     {
         $cipher = (new CredentialEncryption(self::KEY))->encrypt(['token' => 'abc']);

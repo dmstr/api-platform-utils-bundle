@@ -71,6 +71,12 @@ class CredentialEncryption
             throw new \RuntimeException('Invalid base64 encoding');
         }
 
+        // A payload shorter than nonce plus MAC cannot be authentic; without
+        // this check libsodium throws a SodiumException instead
+        if (strlen($encrypted) < SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + SODIUM_CRYPTO_SECRETBOX_MACBYTES) {
+            throw new \RuntimeException('Decryption failed - payload too short');
+        }
+
         // Extract nonce and ciphertext
         $nonce = mb_substr($encrypted, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES, '8bit');
         $ciphertext = mb_substr($encrypted, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES, null, '8bit');
