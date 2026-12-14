@@ -13,7 +13,7 @@ $entity = $uuidResolver->findByPartialUuid(Room::class, '12527a4c');
 ```
 
 - A full UUID is looked up with `find()` first.
-- Otherwise the hyphen-free, lower-cased prefix is matched against the `id` column: `LIKE` on a string column (Doctrine type `guid`), native SQL on a `uuid` column, `HEX()` and `BIN_TO_UUID()` for `BINARY(16)` on MySQL/MariaDB and `::text` on PostgreSQL.
+- Otherwise the prefix is matched against the `id` column. On a string column (Doctrine type `guid`) the input is used as given, `LIKE '<input>%'`, so case and hyphens matter: `12527A4C` or a hyphen-free prefix longer than 8 characters finds nothing there. Every other id type goes through native SQL with the hyphen-free, lower-cased prefix: `HEX()` and `BIN_TO_UUID()` on MySQL/MariaDB (`BINARY(16)`), `::text` on PostgreSQL.
 - No match returns `null`; more than one match throws a `RuntimeException` ("Ambiguous partial UUID").
 
 The identifier field must be called `id`.
@@ -43,7 +43,7 @@ $stored = $encryption->encrypt(['user' => 'api', 'password' => $password]); // b
 $credentials = $encryption->decrypt($stored);                              // the array again
 ```
 
-`encrypt()` JSON-encodes the array and returns base64 of a random nonce plus the ciphertext. `decrypt()` throws a `RuntimeException` for invalid base64, a wrong key or tampered data.
+`encrypt()` JSON-encodes the array and returns base64 of a random nonce plus the ciphertext. `decrypt()` throws a `RuntimeException` for invalid base64, a payload shorter than nonce and MAC, a wrong key or tampered data. A `JsonException` is only possible for data that authenticates but is not JSON, that is data not written by `encrypt()`.
 
 The key is mandatory: `credential_encryption.key` has no default, and the container build fails without it. It must be exactly 32 raw bytes. `dmstr:generate-encryption-key` prints a base64-encoded one as `CREDENTIALS_ENCRYPTION_KEY=...`; store it as a secret and decode it with the `base64` env processor:
 

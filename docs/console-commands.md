@@ -78,6 +78,6 @@ final class PublishSurveyCommand extends AbstractJsonSchemaInputCommand
 }
 ```
 
-The command gets `--file=<path.json>`, `--config='<inline JSON>'` and one `--c-<property>` option per top-level schema property (camelCase becomes kebab-case). They are merged in this order, later ones win, and the result is validated against the schema; invalid input prints the errors and exits with code 1.
+The command gets `--file=<path.json>`, `--config='<inline JSON>'` and one `--c-<property>` option per top-level schema property (camelCase becomes kebab-case). They are merged in this order, later ones win, and the result is validated against the schema; invalid input prints the errors and exits with code 1. Without an input schema file for the operation (`OperationInputSchemaResolver::loadSchema()` finds none), only `--file` and `--config` exist and the input is passed on unvalidated.
 
 See also: [uuid-and-encryption.md](uuid-and-encryption.md), [configuration.md](configuration.md)

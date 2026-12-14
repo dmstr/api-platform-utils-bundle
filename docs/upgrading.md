@@ -39,9 +39,14 @@ The OpenAPI document is filtered per caller, on by default.
 
 `openapi.filter_operations_by_security: false` (since 0.10.0 `discovery.filter_operations_by_security: false`) keeps the previous behaviour.
 
+## 0.8.1 to 0.8.2
+
+The grant decision of `AddHydraOperationsSubscriber` moved into `Dmstr\ApiPlatformUtils\Service\OperationGrantChecker`. Consumers that override the subscriber arguments `$resourceAccessChecker` or `$filterOperationsBySecurity` in their own container config must move that override to `OperationGrantChecker`; without an override nothing changes.
+
 ## 0.7.x to 0.8.0
 
-Custom actions are classified by the marker only; the path heuristic is gone. Set `extraProperties: ['custom_action' => true]` on every real action, or it loses `schema:Action` and drops out of the clients' actions menus without an error. Give each action a `name`, it becomes the `hydra:title`. See [custom-actions.md](custom-actions.md).
+1. Custom actions are classified by the marker only; the path heuristic is gone. Set `extraProperties: ['custom_action' => true]` on every real action, or it loses `schema:Action` and drops out of the clients' actions menus without an error. Give each action a `name`, it becomes the `hydra:title`. See [custom-actions.md](custom-actions.md).
+2. In `/api/docs.jsonld` every documented operation carries its own URL, paired by position with the metadata operation API Platform built it from. Clients that relied on "the first GET of the resource is the item route" must re-check which operation they take the URL from.
 
 ## 0.6.x to 0.7.0
 

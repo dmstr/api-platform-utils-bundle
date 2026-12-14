@@ -8,12 +8,13 @@
 
 - README restructured into Introduction, Installation, Configuration, Usage and Features; the details moved to `docs/` (configuration, discovery filter, guard test, Hydra operations, custom actions, sorting, schema enhancements, UUIDs and encryption, console commands, upgrading, development). New in the documentation: the patched `/api/docs.jsonld` with `rdfs:label`, the manual wiring of `IriReferenceArraySchemaFactory`, `IriReferenceArrayPersistProcessor` and `JwtSecurityDecorator`, `UuidSearchFilter`, the partial UUID item provider and the console commands.
 - `config:dump-reference` states which keys have no effect (`credential_encryption.enabled`, `relation_field_decorator.enabled` and `.decoration_priority`, `hydra_operations.enabled` and `.event_priority`), and that `credential_encryption.key` takes 32 raw bytes, not base64.
-- The package description names the per-caller discovery filter.
+- The package description names the per-caller discovery filter and no API Platform major, as `^3.0|^4.0` is allowed.
 - Comments and test data use neutral examples instead of internal names and German data.
 
 ### Fixed
 
-- `docker compose run --rm php` ran out of memory in the kernel tests (128M default of the image); the runner now uses 512M.
+- The kernel tests ran out of memory with PHP's 128M default; `phpunit.dist.xml` now sets 512M for every runner.
+- `CredentialEncryption::decrypt()` threw a `SodiumException` instead of a `RuntimeException` for a payload shorter than nonce and MAC.
 - `composer.json` suggests `dmstr/openapi-json-schema-bundle`, which `AbstractJsonSchemaInputCommand` needs.
 - Docblocks named a nonexistent `IriReferenceArrayDenormalizer`, `App\` classes and the wrong cipher (`crypto_secretbox` is XSalsa20-Poly1305).
 
