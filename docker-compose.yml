@@ -2,7 +2,8 @@
 # CLI-only test runner for this library — no MySQL/FPM required.
 # Usage (on host):
 #   docker compose run --rm php
-# Runs `composer install` then PHPUnit against tests/.
+# Runs `composer install` then PHPUnit against tests/. The kernel tests
+# need more than the 128M default memory limit of the php image.
 services:
   php:
     build:
@@ -14,4 +15,4 @@ services:
     working_dir: /repo
     volumes:
       - .:/repo
-    command: sh -c "composer install --no-interaction --no-progress && vendor/bin/phpunit"
+    command: sh -c "composer install --no-interaction --no-progress && php -d memory_limit=512M vendor/bin/phpunit"
