@@ -1,6 +1,6 @@
 {
     "name": "dmstr/api-platform-utils-bundle",
-    "description": "Utilities for API Platform 4: OpenAPI document, Hydra documentation and entrypoint filtered per caller, runtime hydra:operation, custom actions, generated sort parameters, relation labels and schema cleanup, partial UUIDs, credential encryption and DB-JSON CLI tools.",
+    "description": "Utilities for API Platform: OpenAPI document, Hydra documentation and entrypoint filtered per caller, runtime hydra:operation, custom actions, generated sort parameters, relation labels and schema cleanup, partial UUIDs, credential encryption and DB-JSON CLI tools.",
     "type": "symfony-bundle",
     "license": "MIT",
     "keywords": [
