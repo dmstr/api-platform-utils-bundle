@@ -1,6 +1,6 @@
 {
     "name": "dmstr/api-platform-utils-bundle",
-    "description": "Generic utilities for API Platform projects: UUID resolver, credential encryption, OpenAPI enhancements, Hydra operations, IriReferenceArray autocomplete, DB-JSON CLI tools, JWT security decorator.",
+    "description": "Utilities for API Platform 4: OpenAPI document, Hydra documentation and entrypoint filtered per caller, runtime hydra:operation, custom actions, generated sort parameters, relation labels and schema cleanup, partial UUIDs, credential encryption and DB-JSON CLI tools.",
     "type": "symfony-bundle",
     "license": "MIT",
     "keywords": [
