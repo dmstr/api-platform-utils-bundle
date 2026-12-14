@@ -18,10 +18,10 @@ use Dmstr\ApiPlatformUtils\Service\IriReferenceArrayProperty;
  * Replaces the inner property schema (which would otherwise default to a
  * plain `{type: array, items: {type: string}}` from the PHP type hint) with
  * an array of `iri-reference` items carrying the `x-collection` /
- * `x-label-property` / `x-resource-class` extensions that the Vue admin UI
- * consumes to render autocomplete pickers.
+ * `x-label-property` / `x-resource-class` extensions that admin UIs
+ * consume to render autocomplete pickers.
  *
- * Applies to both INPUT and OUTPUT schemas — the admin UI reads both for
+ * Applies to both INPUT and OUTPUT schemas — admin UIs read both for
  * forms and detail views.
  */
 final class IriReferenceArraySchemaFactory implements SchemaFactoryInterface

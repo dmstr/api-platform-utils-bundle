@@ -208,8 +208,8 @@ final class HydraDocumentationSubscriber implements EventSubscriberInterface
 
     /**
      * Maps resource shortNames to their human-readable display label, taken
-     * from the resource's `extraProperties['label']`. Consumers (e.g.
-     * hrzg/vue-za7-admin-ui) prefer `rdfs:label` over `hydra:title` for menu
+     * from the resource's `extraProperties['label']`. Consumers (e.g. an
+     * admin UI) prefer `rdfs:label` over `hydra:title` for menu
      * and heading text; `hydra:title` (= shortName) stays the technical key
      * for schema lookups. The label is free text and may later be run
      * through a translator here without touching the resources.

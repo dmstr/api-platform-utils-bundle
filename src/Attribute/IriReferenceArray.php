@@ -21,7 +21,7 @@ use Attribute;
  *  - Outbound: bare UUIDs loaded from the DB are expanded back to IRIs.
  *
  * Use for unordered/ordered "soft" foreign keys stored as a JSON list — keeps
- * the column small and avoids a join table while giving the admin UI a proper
+ * the column small and avoids a join table while giving an admin UI a proper
  * autocomplete picker.
  *
  * Example:

@@ -58,7 +58,7 @@ final class SecurityFilteredOpenApiFactoryTest extends TestCase
     public function testDecorationPriorityIsBelowTheOtherDecorators(): void
     {
         self::assertSame(-1000, SecurityFilteredOpenApiFactory::DECORATION_PRIORITY);
-        // JwtSecurityDecorator in za7-core: -10
+        // JwtSecurityDecorator as an application usually registers it: -10
         self::assertLessThan(-10, SecurityFilteredOpenApiFactory::DECORATION_PRIORITY);
     }
 
