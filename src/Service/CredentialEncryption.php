@@ -17,7 +17,7 @@ class CredentialEncryption
 
     public function __construct(string $encryptionKey)
     {
-        // Ensure key is properly formatted (32 bytes for XChaCha20-Poly1305)
+        // Ensure key is properly formatted (32 bytes for XSalsa20-Poly1305)
         if (strlen($encryptionKey) !== SODIUM_CRYPTO_SECRETBOX_KEYBYTES) {
             throw new \InvalidArgumentException(
                 sprintf(

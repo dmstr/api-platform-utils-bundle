@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Unit tests for {@see CredentialEncryption}.
  *
- * Security-critical: verifies the XChaCha20-Poly1305 round-trip, key
+ * Security-critical: verifies the XSalsa20-Poly1305 round-trip, key
  * validation, nonce randomisation and authenticated-decryption failure modes
  * without any framework or filesystem dependency.
  */
