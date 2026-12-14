@@ -11,8 +11,9 @@ use Attribute;
  * Marks a JSON-array property of UUID strings as a list of IRI references
  * to another API resource — even when no Doctrine relation exists.
  *
- * Effects (wired via IriReferenceArraySchemaFactory, IriReferenceArrayDenormalizer
- * and IriReferenceArrayDoctrineListener):
+ * Effects (IriReferenceArraySchemaFactory, IriReferenceArrayPersistProcessor
+ * and IriReferenceArrayDoctrineListener; the bundle registers only the
+ * listener, the application wires the schema factory and the processor):
  *
  *  - OpenAPI / JSON-Schema for the property becomes
  *    `{type: "array", items: {format: "iri-reference", x-collection: ..., ...}}`

@@ -13,8 +13,8 @@ use ReflectionProperty;
  * Shared lookup + conversion logic for the IriReferenceArray attribute.
  *
  * Holds a per-class reflection cache and the IRI↔UUID extraction primitives
- * used by the schema factory, the denormalizer and the Doctrine postLoad
- * listener.
+ * used by the schema factory, the persist processor and the Doctrine
+ * postLoad listener.
  */
 final class IriReferenceArrayMapper
 {

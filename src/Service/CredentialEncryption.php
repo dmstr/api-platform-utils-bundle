@@ -8,8 +8,8 @@ namespace Dmstr\ApiPlatformUtils\Service;
 /**
  * Service for encrypting/decrypting API credentials
  *
- * Uses libsodium for encryption (built into PHP 7.2+)
- * Algorithm: XChaCha20-Poly1305 (via crypto_secretbox)
+ * Uses libsodium (ext-sodium)
+ * Algorithm: XSalsa20-Poly1305 (crypto_secretbox)
  */
 class CredentialEncryption
 {
