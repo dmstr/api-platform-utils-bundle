@@ -11,8 +11,9 @@ use Attribute;
  * Marks a JSON-array property of UUID strings as a list of IRI references
  * to another API resource — even when no Doctrine relation exists.
  *
- * Effects (wired via IriReferenceArraySchemaFactory, IriReferenceArrayDenormalizer
- * and IriReferenceArrayDoctrineListener):
+ * Effects (IriReferenceArraySchemaFactory, IriReferenceArrayPersistProcessor
+ * and IriReferenceArrayDoctrineListener; the bundle registers only the
+ * listener, the application wires the schema factory and the processor):
  *
  *  - OpenAPI / JSON-Schema for the property becomes
  *    `{type: "array", items: {format: "iri-reference", x-collection: ..., ...}}`
@@ -20,7 +21,7 @@ use Attribute;
  *  - Outbound: bare UUIDs loaded from the DB are expanded back to IRIs.
  *
  * Use for unordered/ordered "soft" foreign keys stored as a JSON list — keeps
- * the column small and avoids a join table while giving the admin UI a proper
+ * the column small and avoids a join table while giving an admin UI a proper
  * autocomplete picker.
  *
  * Example:

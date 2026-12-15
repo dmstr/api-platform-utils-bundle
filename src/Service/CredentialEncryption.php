@@ -8,8 +8,8 @@ namespace Dmstr\ApiPlatformUtils\Service;
 /**
  * Service for encrypting/decrypting API credentials
  *
- * Uses libsodium for encryption (built into PHP 7.2+)
- * Algorithm: XChaCha20-Poly1305 (via crypto_secretbox)
+ * Uses libsodium (ext-sodium)
+ * Algorithm: XSalsa20-Poly1305 (crypto_secretbox)
  */
 class CredentialEncryption
 {
@@ -17,7 +17,7 @@ class CredentialEncryption
 
     public function __construct(string $encryptionKey)
     {
-        // Ensure key is properly formatted (32 bytes for XChaCha20-Poly1305)
+        // Ensure key is properly formatted (32 bytes for XSalsa20-Poly1305)
         if (strlen($encryptionKey) !== SODIUM_CRYPTO_SECRETBOX_KEYBYTES) {
             throw new \InvalidArgumentException(
                 sprintf(
@@ -69,6 +69,12 @@ class CredentialEncryption
 
         if ($encrypted === false) {
             throw new \RuntimeException('Invalid base64 encoding');
+        }
+
+        // A payload shorter than nonce plus MAC cannot be authentic; without
+        // this check libsodium throws a SodiumException instead
+        if (strlen($encrypted) < SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + SODIUM_CRYPTO_SECRETBOX_MACBYTES) {
+            throw new \RuntimeException('Decryption failed - payload too short');
         }
 
         // Extract nonce and ciphertext

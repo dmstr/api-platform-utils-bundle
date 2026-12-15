@@ -15,7 +15,7 @@ use Dmstr\ApiPlatformUtils\Service\IriReferenceArrayMapper;
  * bare UUIDs before flush — and re-expanded on the returned entity so the
  * response body carries IRIs.
  *
- * Together with App\EventListener\IriReferenceArrayDoctrineListener this
+ * Together with Dmstr\ApiPlatformUtils\EventListener\IriReferenceArrayDoctrineListener this
  * keeps the on-wire representation as IRIs and the on-disk representation
  * as UUIDs, transparently to the resource code.
  */

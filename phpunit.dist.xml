@@ -6,6 +6,8 @@
          colors="true"
          cacheDirectory=".phpunit.cache">
     <php>
+        <!-- The kernel tests need more than PHP's 128M default -->
+        <ini name="memory_limit" value="512M"/>
         <!-- Kernel tests (tests/Kernel) boot this kernel; plain unit tests ignore it -->
         <server name="KERNEL_CLASS" value="Dmstr\ApiPlatformUtils\Tests\Kernel\TestKernel" force="true"/>
         <server name="APP_ENV" value="test" force="true"/>

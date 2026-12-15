@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Unit tests for {@see CredentialEncryption}.
  *
- * Security-critical: verifies the XChaCha20-Poly1305 round-trip, key
+ * Security-critical: verifies the XSalsa20-Poly1305 round-trip, key
  * validation, nonce randomisation and authenticated-decryption failure modes
  * without any framework or filesystem dependency.
  */
@@ -71,6 +71,15 @@ final class CredentialEncryptionTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Decryption failed');
         $service->decrypt($tampered);
+    }
+
+    public function testDecryptRejectsTruncatedPayload(): void
+    {
+        $service = new CredentialEncryption(self::KEY);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Decryption failed');
+        $service->decrypt(base64_encode('too short'));
     }
 
     public function testDecryptWithWrongKeyFails(): void
