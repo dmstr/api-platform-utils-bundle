@@ -93,7 +93,7 @@ final class OpenApiGuardTest extends \Dmstr\ApiPlatformUtils\Test\OpenApiGuardTe
 
 ## Features
 
-- OpenAPI document, Hydra documentation, entrypoint and Entrypoint context filtered by `security` and `access_control` and marked private; the OpenAPI document is cached per grant set ([docs/discovery-filter.md](docs/discovery-filter.md))
+- OpenAPI document, Hydra documentation, entrypoint and Entrypoint context filtered by `security` and `access_control` and marked private; the OpenAPI document is cached per grant set and dropped on request through `OpenApiDocumentInvalidatorInterface` ([docs/discovery-filter.md](docs/discovery-filter.md))
 - Guard test that calls every documented operation per caller and reports 403 and 5xx ([docs/openapi-guard-test.md](docs/openapi-guard-test.md))
 - Runtime `hydra:operation` on items and collections, filtered per caller ([docs/hydra-operations.md](docs/hydra-operations.md))
 - `/api/docs.jsonld` with prefixed keys, one URL per operation and `rdfs:label` from the resource ([docs/hydra-operations.md](docs/hydra-operations.md))

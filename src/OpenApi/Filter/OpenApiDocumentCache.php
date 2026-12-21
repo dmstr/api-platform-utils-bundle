@@ -8,6 +8,7 @@ namespace Dmstr\ApiPlatformUtils\OpenApi\Filter;
 use ApiPlatform\OpenApi\OpenApi;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
+use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
 /**
  * Caches the OpenAPI documents built by
@@ -52,6 +53,16 @@ use Symfony\Contracts\Cache\ItemInterface;
  *
  * A lifetime of 0 (or less) disables the cache: every call builds.
  *
+ * Every entry of both stages carries the bundle-internal tag
+ * {@see self::TAG} when the pool is tag-aware
+ * ({@see TagAwareCacheInterface}), so all documents can be dropped at once
+ * by invalidating that tag, also from another process that cannot compute
+ * the keys (they contain the build id); consumers do that through
+ * {@see \Dmstr\ApiPlatformUtils\OpenApi\OpenApiDocumentInvalidatorInterface}.
+ * The bundle's default pool and a pool set through `openapi.cache_pool` are
+ * tag-aware; a pool that is not (a plain adapter a consumer puts in place
+ * of the service) gets the same entries untagged and cannot be invalidated.
+ *
  * Assumptions and limits:
  *
  * - the unfiltered document must depend on `base_url` and `spec_version`
@@ -70,10 +81,28 @@ use Symfony\Contracts\Cache\ItemInterface;
 final class OpenApiDocumentCache
 {
     /**
-     * Service id of the bundle's cache pool, derived from `cache.system`
-     * (see config/services_openapi_filter.yaml).
+     * Service id of the bundle's cache pool: a TagAwareAdapter around
+     * {@see self::INNER_POOL}, keeping its tag versions in that pool as
+     * well (see config/services_openapi_filter.yaml). With
+     * `openapi.cache_pool` set, an alias of that pool instead.
      */
     public const string POOL = 'dmstr_api_platform_utils.cache.openapi';
+
+    /**
+     * Service id of the storage behind {@see self::POOL}, derived from
+     * `cache.system` and registered with the system cache clearer under the
+     * name {@see self::POOL}.
+     *
+     * @internal
+     */
+    public const string INNER_POOL = '.dmstr_api_platform_utils.cache.openapi.inner';
+
+    /**
+     * Tag of every entry written to a tag-aware pool.
+     *
+     * @internal implementation detail of the bundle; consumers never need it
+     */
+    public const string TAG = 'dmstr_api_platform_utils.openapi_document';
 
     public const string DEFAULT_SPEC_VERSION = 'default';
 
@@ -171,6 +200,9 @@ final class OpenApiDocumentCache
     {
         return $this->pool->get($key, function (ItemInterface $item) use ($build): OpenApi {
             $item->expiresAfter($this->lifetime);
+            if ($this->pool instanceof TagAwareCacheInterface) {
+                $item->tag(self::TAG);
+            }
 
             return $build();
         });

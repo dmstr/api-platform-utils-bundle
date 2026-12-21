@@ -11,8 +11,10 @@ use Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentCache;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\Adapter\TagAwareAdapter;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
+use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
 final class OpenApiDocumentCacheTest extends TestCase
 {
@@ -185,6 +187,97 @@ final class OpenApiDocumentCacheTest extends TestCase
         (new OpenApiDocumentCache($pool, 'build-a', 120))->unfiltered([], $this->build(...));
 
         self::assertSame(1, $this->builds);
+    }
+
+    public function testEntriesOfBothStagesAreTaggedOnATagAwarePool(): void
+    {
+        $pool = new TagAwareAdapter(new ArrayAdapter());
+        $cache = new OpenApiDocumentCache($pool, 'build-a', 3600);
+
+        $cache->unfiltered([], $this->build(...));
+        $cache->filtered([], new GrantSet(['security:a' => true]), $this->build(...));
+        $cache->filtered([], new GrantSet(['security:a' => false]), $this->build(...));
+        $cache->unfiltered([], $this->build(...));
+        $cache->filtered([], new GrantSet(['security:a' => true]), $this->build(...));
+        self::assertSame(3, $this->builds);
+
+        // the tag is the only handle: it drops every entry of both stages
+        self::assertTrue($pool->invalidateTags([OpenApiDocumentCache::TAG]));
+
+        $cache->unfiltered([], $this->build(...));
+        $cache->filtered([], new GrantSet(['security:a' => true]), $this->build(...));
+        $cache->filtered([], new GrantSet(['security:a' => false]), $this->build(...));
+        self::assertSame(6, $this->builds);
+
+        // rebuilt entries are cached (and tagged) again
+        $cache->unfiltered([], $this->build(...));
+        $cache->filtered([], new GrantSet(['security:a' => true]), $this->build(...));
+        self::assertSame(6, $this->builds);
+        $pool->invalidateTags([OpenApiDocumentCache::TAG]);
+        $cache->unfiltered([], $this->build(...));
+        self::assertSame(7, $this->builds);
+    }
+
+    public function testOtherTagsLeaveTheEntriesAlone(): void
+    {
+        $pool = new TagAwareAdapter(new ArrayAdapter());
+        $cache = new OpenApiDocumentCache($pool, 'build-a', 3600);
+
+        $cache->unfiltered([], $this->build(...));
+        $cache->filtered([], new GrantSet(), $this->build(...));
+        $pool->invalidateTags(['something_else']);
+        $cache->unfiltered([], $this->build(...));
+        $cache->filtered([], new GrantSet(), $this->build(...));
+
+        self::assertSame(2, $this->builds);
+    }
+
+    public function testEntriesAreTaggedOnATagAwarePool(): void
+    {
+        $item = $this->createMock(ItemInterface::class);
+        $item->method('expiresAfter')->willReturnSelf();
+        $item->expects(self::exactly(2))->method('tag')->with(OpenApiDocumentCache::TAG)->willReturnSelf();
+        $pool = $this->createMock(TagAwareCacheInterface::class);
+        $pool->expects(self::exactly(2))->method('get')->willReturnCallback(
+            static fn (string $key, callable $callback): mixed => $callback($item),
+        );
+
+        $cache = new OpenApiDocumentCache($pool, 'build-a', 120);
+        $cache->unfiltered([], $this->build(...));
+        $cache->filtered([], new GrantSet(), $this->build(...));
+
+        self::assertSame(2, $this->builds);
+    }
+
+    public function testEntriesStayUntaggedOnAPoolThatIsNotTagAware(): void
+    {
+        $item = $this->createMock(ItemInterface::class);
+        $item->method('expiresAfter')->willReturnSelf();
+        $item->expects(self::never())->method('tag');
+        $pool = $this->createMock(CacheInterface::class);
+        $pool->expects(self::exactly(2))->method('get')->willReturnCallback(
+            static fn (string $key, callable $callback): mixed => $callback($item),
+        );
+
+        $cache = new OpenApiDocumentCache($pool, 'build-a', 120);
+        $cache->unfiltered([], $this->build(...));
+        $cache->filtered([], new GrantSet(), $this->build(...));
+
+        self::assertSame(2, $this->builds);
+    }
+
+    public function testPlainAdapterWithoutTagSupportStillCaches(): void
+    {
+        // ArrayAdapter items refuse tags (LogicException): nothing is tagged
+        $cache = $this->cache();
+
+        $cache->unfiltered([], $this->build(...));
+        $cache->filtered([], new GrantSet(), $this->build(...));
+        $cache->unfiltered([], $this->build(...));
+        $cache->filtered([], new GrantSet(), $this->build(...));
+
+        self::assertSame(2, $this->builds);
+        self::assertCount(2, $this->pool->getValues());
     }
 
     public function testDifferentBuildIdMissesOldEntries(): void

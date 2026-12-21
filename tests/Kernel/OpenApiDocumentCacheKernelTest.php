@@ -9,13 +9,15 @@ use Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentCache;
 use Dmstr\ApiPlatformUtils\Tests\Fixtures\OpenApiFilter\OpenApi\CountingDocumentFilter;
 use Dmstr\ApiPlatformUtils\Tests\Fixtures\OpenApiFilter\OpenApi\ForeignPathDecorator;
 use Dmstr\ApiPlatformUtils\Tests\Fixtures\OpenApiFilter\Resource\Pamphlet;
-use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Symfony\Component\Cache\Adapter\TagAwareAdapter;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpKernel\CacheClearer\Psr6CacheClearer;
+use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
 /**
- * The OpenAPI document cache with its real pool (derived from
- * `cache.system`) across real requests. The KernelBrowser reboots the
+ * The OpenAPI document cache with its real pool (a TagAwareAdapter around
+ * a pool derived from `cache.system`) across real requests. The KernelBrowser reboots the
  * kernel between requests, so a hit comes from the pool's storage, not
  * from an object in memory.
  *
@@ -91,22 +93,84 @@ final class OpenApiDocumentCacheKernelTest extends OpenApiFilterKernelTestCase
         self::assertSame([2, 2], self::builds());
     }
 
+    public function testDefaultPoolIsTagAwareAroundTheSystemCache(): void
+    {
+        $client = $this->clientWithEmptyPool(SecurityTestKernel::ENV_FILTER);
+        $container = $client->getContainer();
+
+        $pool = $container->get(OpenApiDocumentCache::POOL);
+        self::assertInstanceOf(TagAwareAdapter::class, $pool);
+        $inner = $container->get(OpenApiDocumentCache::INNER_POOL);
+        self::assertNotInstanceOf(TagAwareCacheInterface::class, $inner);
+        self::assertSame($container->get('cache.system')::class, $inner::class);
+    }
+
+    public function testInvalidatingTheTagDropsBothStages(): void
+    {
+        $client = $this->clientWithEmptyPool(SecurityTestKernel::ENV_FILTER);
+
+        $member = self::documentFor($client, 'member');
+        self::documentFor($client, self::ANONYMOUS);
+        self::assertSame([1, 2], self::builds());
+
+        $pool = $client->getContainer()->get(OpenApiDocumentCache::POOL);
+        self::assertInstanceOf(TagAwareCacheInterface::class, $pool);
+        self::assertTrue($pool->invalidateTags([OpenApiDocumentCache::TAG]));
+
+        // the next kernel reads the invalidation from the storage
+        self::assertSame($member, self::documentFor($client, 'member'));
+        self::assertSame([2, 3], self::builds());
+        self::documentFor($client, self::ANONYMOUS);
+        self::assertSame([2, 4], self::builds());
+        self::documentFor($client, 'member');
+        self::assertSame([2, 4], self::builds());
+    }
+
+    /**
+     * The pool clearers (`cache.system_clearer`, also used for the system
+     * pools by `cache:pool:clear`, and `cache.global_clearer`) know the
+     * pool by its service id and reach the storage behind the tag-aware
+     * adapter.
+     */
+    public function testPoolClearersDropTheEntries(): void
+    {
+        $client = $this->clientWithEmptyPool(SecurityTestKernel::ENV_FILTER);
+
+        self::documentFor($client, 'member');
+        self::documentFor($client, 'member');
+        self::assertSame([1, 1], self::builds());
+
+        foreach (['cache.system_clearer', 'cache.global_clearer'] as $round => $clearerId) {
+            $clearer = $client->getContainer()->get($clearerId);
+            self::assertInstanceOf(Psr6CacheClearer::class, $clearer);
+            self::assertTrue($clearer->clearPool(OpenApiDocumentCache::POOL), $clearerId);
+
+            self::documentFor($client, 'member');
+            self::assertSame([$round + 2, $round + 2], self::builds(), $clearerId);
+        }
+    }
+
+    /**
+     * A consumer may replace the pool with an adapter that is not
+     * tag-aware: entries are written untagged and cached as before.
+     */
+    public function testReplacedPoolThatIsNotTagAwareStillCaches(): void
+    {
+        $client = self::clientFor(SecurityTestKernel::ENV_SHARED_A);
+        $pool = $client->getContainer()->get(OpenApiDocumentCache::POOL);
+        self::assertInstanceOf(FilesystemAdapter::class, $pool);
+        self::assertNotInstanceOf(TagAwareCacheInterface::class, $pool);
+
+        $first = self::documentFor($client, 'member');
+        self::assertSame($first, self::documentFor($client, 'member'));
+        self::assertSame([1, 1], self::builds());
+    }
+
     /**
      * @return array{int, int} unfiltered builds, filtered builds
      */
     private static function builds(): array
     {
         return [ForeignPathDecorator::$builds, CountingDocumentFilter::$builds];
-    }
-
-    private function clientWithEmptyPool(string $environment): KernelBrowser
-    {
-        $client = self::clientFor($environment);
-        $clearer = $client->getContainer()->get('cache.system_clearer');
-        self::assertInstanceOf(Psr6CacheClearer::class, $clearer);
-        self::assertTrue($clearer->hasPool(OpenApiDocumentCache::POOL));
-        $clearer->clearPool(OpenApiDocumentCache::POOL);
-
-        return $client;
     }
 }

@@ -24,9 +24,10 @@ dmstr_api_platform_utils:
         filter_operations_by_security: true      # no default in the tree, true when unset
         show_object_dependent_operations: true   # no default in the tree, true when unset
     openapi:
-        filter_operations_by_security: ~         # deprecated alias, removed in 0.12.0
-        show_object_dependent_operations: ~      # deprecated alias, removed in 0.12.0
+        filter_operations_by_security: ~         # deprecated alias, removed in 0.13.0
+        show_object_dependent_operations: ~      # deprecated alias, removed in 0.13.0
         cache_lifetime: 3600
+        cache_pool: ~                            # the bundle's own pool
     hydra_operations:
         enabled: true            # no effect
         api_prefix: '/api'
@@ -62,6 +63,7 @@ dmstr_api_platform_utils:
 | `discovery.filter_operations_by_security` | `true` | filter the OpenAPI document, the Hydra documentation and the entrypoint per caller, see [discovery-filter.md](discovery-filter.md). Build time: `true` or `false` only, no environment variable |
 | `discovery.show_object_dependent_operations` | `true` | list operations whose expression needs `object` or `previous_object`. Runtime: an environment variable is allowed |
 | `openapi.cache_lifetime` | `3600` | seconds a built OpenAPI document is cached, `0` disables the cache |
+| `openapi.cache_pool` | `null` | service id (without `@`) of a tag-aware cache pool of the application to keep the OpenAPI documents in, e.g. a store shared by web and worker processes; `null` uses the bundle's own pool derived from `cache.system`. See [The cache pool](#the-cache-pool-openapicache_pool) and [discovery-filter.md](discovery-filter.md#cache-and-invalidation) |
 | `hydra_operations.api_prefix` | `/api` | prefix of the runtime `hydra:operation` URLs, see [hydra-operations.md](hydra-operations.md) |
 | `hydra_operations.filter_operations_by_security` | `true` | omit runtime `hydra:operation` entries the caller may not execute |
 | `hydra_documentation.api_prefix` | `/api` | prefix of the URL carriers in `/api/docs.jsonld` for operations that are not custom actions |
@@ -84,13 +86,46 @@ The bundle reads no environment variable by itself. The key command prints this 
 
 ## Deprecated `openapi.*` switches and configuration errors
 
-`openapi.filter_operations_by_security` and `openapi.show_object_dependent_operations` are deprecated aliases of the `discovery.*` keys and will be removed in `0.12.0`. Setting one of them still works and triggers the deprecation `The "<key>" option under "dmstr_api_platform_utils.openapi" is deprecated, use "dmstr_api_platform_utils.discovery.<key>" instead; it will be removed in 0.12.0.` Setting neither triggers no deprecation; the effective value is `discovery.*`, else `openapi.*`, else `true`. `openapi.cache_lifetime` is not deprecated.
+`openapi.filter_operations_by_security` and `openapi.show_object_dependent_operations` are deprecated aliases of the `discovery.*` keys and will be removed in `0.13.0`. Setting one of them still works and triggers the deprecation `The "<key>" option under "dmstr_api_platform_utils.openapi" is deprecated, use "dmstr_api_platform_utils.discovery.<key>" instead; it will be removed in 0.13.0.` Setting neither triggers no deprecation; the effective value is `discovery.*`, else `openapi.*`, else `true`. `openapi.cache_lifetime` is not deprecated.
 
 The container build fails with an `InvalidConfigurationException` when:
 
 - the old and the new key are both set to different values (`Contradictory configuration: "dmstr_api_platform_utils.openapi.<key>" (deprecated) is false, but "dmstr_api_platform_utils.discovery.<key>" is true. Set only "dmstr_api_platform_utils.discovery.<key>".`). This also happens when another package prepends the old key and the app sets the new one, so a package that prepends configuration for this bundle must prepend `discovery.*` only, never the old key;
 - `filter_operations_by_security` (old or new key) is set from an environment variable or another runtime value (`"…" cannot be set from an environment variable or another runtime value: it decides at container build time which services are registered, a runtime value would never take effect. Set it to true or false.`);
 - both `show_object_dependent_operations` keys are set to values that cannot be proven equal at build time: an environment variable against a literal, or two different environment expressions (`Ambiguous configuration: … Set only "dmstr_api_platform_utils.discovery.show_object_dependent_operations".`). The same literal or the same environment expression in both keys passes.
+
+## The cache pool (`openapi.cache_pool`)
+
+Without the key the OpenAPI documents are kept in the bundle's own pool `dmstr_api_platform_utils.cache.openapi`, a `TagAwareAdapter` around a child of `cache.system`, cleared by `cache:clear` and by `bin/console cache:pool:clear dmstr_api_platform_utils.cache.openapi`.
+
+With the key set, the service must implement `Symfony\Contracts\Cache\TagAwareCacheInterface`, for example a FrameworkBundle pool with `tags: true`:
+
+```yaml
+framework:
+    cache:
+        pools:
+            app.cache.openapi:
+                adapter: cache.adapter.redis
+                tags: true
+
+dmstr_api_platform_utils:
+    openapi:
+        cache_pool: app.cache.openapi
+```
+
+- The service id `dmstr_api_platform_utils.cache.openapi` becomes an alias of that pool; the bundle's own pool and its storage are not registered. `cache:pool:clear dmstr_api_platform_utils.cache.openapi` therefore no longer exists: clear the pool by its own name (`cache:pool:clear app.cache.openapi`).
+- A pool outside `cache.system` is not emptied by `cache:clear`. Entries of a previous container build stay unreachable, because every key contains the build id, and expire with `cache_lifetime`.
+- The key is ignored while the cache is off (`openapi.cache_lifetime: 0` or `discovery.filter_operations_by_security: false`); the pool is then not checked either.
+
+The container build fails with an `InvalidConfigurationException` when:
+
+- the value is an empty string, starts with `@` or is no string (`Expected the service id of a tag-aware cache pool (a non-empty string without "@") or null, got …`);
+- the service does not exist (`The service "<id>" set as "dmstr_api_platform_utils.openapi.cache_pool" does not exist. Set the service id of a tag-aware cache pool.`);
+- the class of the service does not implement `TagAwareCacheInterface` (`The service "<id>" set as "dmstr_api_platform_utils.openapi.cache_pool" is not a tag-aware cache pool: its class "<class>" does not implement "Symfony\Contracts\Cache\TagAwareCacheInterface". …`).
+
+A pool whose class cannot be determined at build time (a factory without a class, or with an interface as class) passes the build; if it is not tag-aware, it caches without tags and `OpenApiDocumentInvalidatorInterface::invalidate()` throws `CachePoolNotTagAwareException`.
+
+Use the key instead of replacing the service `dmstr_api_platform_utils.cache.openapi` in the application's container. A replacement keeps working for caching; when it is not tag-aware, its entries are untagged and `invalidate()` throws `Dmstr\ApiPlatformUtils\OpenApi\Exception\CachePoolNotTagAwareException`. The bundle's own storage is then not registered, so `cache:clear` and `cache:pool:clear` know a pool of that name only if the replacement carries a `cache.pool` tag itself.
 
 ## Container parameters
 
