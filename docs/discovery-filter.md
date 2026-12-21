@@ -29,6 +29,8 @@ dmstr_api_platform_utils:
     openapi:
         # seconds a built OpenAPI document is cached; 0 disables the cache
         cache_lifetime: 3600
+        # service id of a tag-aware pool of the application; null: the bundle's own
+        cache_pool: ~
 ```
 
 Both `discovery.*` switches apply to all three discovery documents together, and so to the Entrypoint context, which follows the JSON-LD entrypoint. `filter_operations_by_security` decides at container build time which services are registered, so it takes only `true` or `false`; `show_object_dependent_operations` is read at runtime and may come from an environment variable.
@@ -61,9 +63,75 @@ Expressions with other variables than the object, such as `request`, cannot be e
 
 Apps in this situation that want the complete document switch the filter off.
 
-### Cache and response headers
+### Cache and invalidation
 
-Building a document costs time, so `OpenApiDocumentCache` keeps two stages in the pool `dmstr_api_platform_utils.cache.openapi` (derived from `cache.system`): the unfiltered document per base URL and spec version, and the filtered document per grant set, the set of decisions for the caller. The key never names a person; it contains the container build id, so a rebuilt container (a deploy, a changed `access_control`, changed resources) never serves documents of the previous build. `cache_lifetime` bounds an entry (default 3600 seconds, `0` disables the cache). The grant set itself is resolved on every request. Requests with `filter_tags` are built without the cache.
+Building a document costs time, so `OpenApiDocumentCache` keeps two stages: the unfiltered document per base URL and spec version, and the filtered document per grant set, the set of decisions for the caller. Two callers with the same decisions share one entry; the key never names a person. The grant set itself is resolved on every request. Requests with `filter_tags` are built without the cache, and so is a request whose base URL is no string.
+
+An entry is dropped when:
+
+- its lifetime ends: `openapi.cache_lifetime` (default 3600 seconds, `0` disables the cache);
+- the container is rebuilt: every key contains the container build id, so a deploy, a changed `access_control` or changed resources never serve documents of the previous build;
+- the application invalidates the documents (below);
+- the pool is cleared: `cache:clear` empties the bundle's default pool, which derives from `cache.system`.
+
+Anything else that changes a document without changing a decision, the build, the base URL or the spec version, for example data that an own decorator of `api_platform.openapi.factory` reads from the database, is not seen until one of these happens.
+
+#### Invalidating the documents
+
+After a state change the documents depend on, call `Dmstr\ApiPlatformUtils\OpenApi\OpenApiDocumentInvalidatorInterface::invalidate()`. One call drops the unfiltered document and the filtered document of every grant set, for every base URL and spec version, also the entries another container build (a worker or console process next to the web process) wrote to the same storage; the next request builds them anew. The call works through a cache tag that every entry carries, so the caller needs neither cache keys nor the tag name.
+
+```php
+use Dmstr\ApiPlatformUtils\OpenApi\OpenApiDocumentInvalidatorInterface;
+use Doctrine\ORM\EntityManagerInterface;
+
+final class SettingsUpdater
+{
+    public function __construct(
+        private readonly EntityManagerInterface $entityManager,
+        private readonly OpenApiDocumentInvalidatorInterface $openApiDocuments,
+    ) {
+    }
+
+    public function save(): void
+    {
+        $this->entityManager->flush();         // commit the change first
+        $this->openApiDocuments->invalidate(); // then drop the documents
+    }
+}
+```
+
+The interface is autowirable (a public alias) in every configuration. With `openapi.cache_lifetime: 0` or `discovery.filter_operations_by_security: false` nothing is cached and the call does nothing; it does not throw. It throws:
+
+- `Dmstr\ApiPlatformUtils\OpenApi\Exception\CachePoolNotTagAwareException` (a `LogicException`) when the pool in use is not tag-aware, which happens only when the application replaced the service `dmstr_api_platform_utils.cache.openapi` with such a pool, or set `openapi.cache_pool` to a pool whose class the build could not check; set `openapi.cache_pool` to a tag-aware pool instead (see [configuration.md](configuration.md#the-cache-pool-openapicache_pool));
+- a `RuntimeException` when the pool cannot store the invalidation.
+
+Limits of the invalidation:
+
+- call it after the transaction that changed the state has committed: a document built from uncommitted state in between would be cached;
+- an invalidation that races with a build in progress can be followed by an entry built from the old state; it lives until the next invalidation or until its lifetime ends;
+- changes made past the application (direct database edits, another system) are not seen; nothing calls `invalidate()` by itself;
+- only the OpenAPI document is dropped, not the resource metadata, the Hydra documentation or the JSON-LD context of the entrypoint; the latter two are not cached by the bundle (see [Cache headers and ETags](#cache-headers-and-etags-of-the-hydra-documentation-the-entrypoint-and-its-context)).
+
+#### The pool and several processes
+
+The default pool `dmstr_api_platform_utils.cache.openapi` is a `TagAwareAdapter` around a child of `cache.system`, which is local to one server (APCu or PHP files under `var/cache`). An invalidation from a worker or console process therefore reaches the web process only when both use the same storage; APCu, for example, is not shared between PHP-FPM and the CLI. Setups with several processes or hosts set `openapi.cache_pool` to the service id of a shared tag-aware store of the application:
+
+```yaml
+framework:
+    cache:
+        pools:
+            app.cache.openapi:
+                adapter: cache.adapter.redis
+                tags: true
+
+dmstr_api_platform_utils:
+    openapi:
+        cache_pool: app.cache.openapi
+```
+
+The bundle itself knows no store. A pool outside `cache.system` is not emptied by `cache:clear`; entries of a previous build are unreachable, because the build id is part of every key, and expire with the lifetime. The rules and build errors of the key are in [configuration.md](configuration.md#the-cache-pool-openapicache_pool).
+
+### Response headers
 
 The document now depends on the `Authorization` header, so `OpenApiDocsCacheHeadersListener` forces `Cache-Control: private` (removes `public` and `s-maxage`, also when `api_platform.http_cache` sets them) and adds `Vary: Authorization` on the OpenAPI and HTML formats of `/api/docs` and on Swagger UI rendered for a resource URL. The Hydra documentation, the entrypoint and the Entrypoint context `/api/contexts/Entrypoint` get the same headers, see [Cache headers and ETags of the Hydra documentation, the entrypoint and its context](#cache-headers-and-etags-of-the-hydra-documentation-the-entrypoint-and-its-context).
 
@@ -73,7 +141,7 @@ API Platform answers an HTML request on a resource URL with Swagger UI and pre-s
 
 ### Your own OpenAPI decorators
 
-The filter must run last to see the final document. It is registered at `SecurityFilteredOpenApiFactory::DECORATION_PRIORITY` (`-1000`); an app's own decorators of `api_platform.openapi.factory` (a JWT security decorator at `-10`, for example) must use a higher priority. A decorator registered further outside bypasses the filter: paths it adds stay visible to everyone, and operations it changes are not re-checked.
+The filter must run last to see the final document. It is registered at `SecurityFilteredOpenApiFactory::DECORATION_PRIORITY` (`-1000`); an app's own decorators of `api_platform.openapi.factory` (a JWT security decorator at `-10`, for example) must use a higher priority. A decorator registered further outside bypasses the filter: paths it adds stay visible to everyone, and operations it changes are not re-checked. The result of the decorators inside the filter is cached with the document: when one of them depends on application state (database, settings), the application calls `OpenApiDocumentInvalidatorInterface::invalidate()` after that state changes (see [Invalidating the documents](#invalidating-the-documents)).
 
 ## Hydra documentation and entrypoint
 
@@ -144,7 +212,7 @@ Clients that read the Hydra documentation with `@api-platform/api-doc-parser` (r
 ## Limits
 
 - `access_control` is matched against a synthetic request: the document path with every `{placeholder}` replaced by `00000000-0000-4000-8000-000000000000`, the operation's method, and host, port, scheme and client IP of the real request. Matchers on route attributes or request conditions do not match it like the real request; a path regex that accepts only a certain id format is tested with the dummy UUID; voters that inspect the subject see the synthetic request.
-- Voters that depend on runtime data (time, database) are asked on every request, but a cached document is rebuilt only when a decision, the build or the lifetime changes.
+- Voters that depend on runtime data (time, database) are asked on every request, but a cached document is rebuilt only when a decision or the build changes, its lifetime ends or the application invalidates it.
 - These limits apply to the Hydra documentation and the entrypoint as well, which are decided by the same rule, and to the Entrypoint context, which follows the JSON-LD entrypoint. Of the JSON-LD contexts only `/api/contexts/Entrypoint` is filtered; it is smaller than API Platform's also for a caller with all rights. The contexts of the resource classes, `Error` and `ConstraintViolationList` stay unfiltered on purpose: they still name the property names of a class, and answer 200 instead of 404 for a class the caller sees in no discovery document, which reveals that the class exists. See [Entrypoint context](#entrypoint-context-apicontextsentrypoint).
 - Verified on API Platform 4.x; `^3.0` is allowed by the version constraint but untested.
 

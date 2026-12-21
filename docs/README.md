@@ -6,8 +6,8 @@
 
 | File | Content |
 |---|---|
-| [configuration.md](configuration.md) | Full configuration tree, defaults, keys without effect, environment variables, deprecated keys |
-| [discovery-filter.md](discovery-filter.md) | OpenAPI document, Hydra documentation, entrypoint and its context filtered per caller; cache headers, ETags, limits |
+| [configuration.md](configuration.md) | Full configuration tree, defaults, keys without effect, environment variables, deprecated keys, the OpenAPI cache pool |
+| [discovery-filter.md](discovery-filter.md) | OpenAPI document, Hydra documentation, entrypoint and its context filtered per caller; document cache and its invalidation, cache headers, ETags, limits |
 | [openapi-guard-test.md](openapi-guard-test.md) | Test case for applications that calls every documented operation per caller |
 | [hydra-operations.md](hydra-operations.md) | Runtime `hydra:operation` on items and collections, patched `/api/docs.jsonld`, `rdfs:label` |
 | [custom-actions.md](custom-actions.md) | The `custom_action` marker and the Hydra metadata of custom actions |

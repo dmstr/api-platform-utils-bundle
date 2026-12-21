@@ -10,6 +10,14 @@ Steps for the releases that need action. All other changes are listed in the [CH
 
 `openapi.filter_operations_by_security` and `openapi.show_object_dependent_operations` are deprecated since 0.10.0 and will be removed in 0.12.0. Move them to `discovery.*`; a package that prepends configuration for this bundle must prepend `discovery.*` only. See [configuration.md](configuration.md#deprecated-openapi-switches-and-configuration-errors).
 
+## 0.11.0 to 0.11.1
+
+Nothing to do with the default configuration. The OpenAPI document cache is now tag-aware, and `OpenApiDocumentInvalidatorInterface::invalidate()` drops the cached documents on request, see [discovery-filter.md](discovery-filter.md#invalidating-the-documents). Keys, lifetime and the clearing by `cache:clear` are unchanged. Action is needed only in these cases:
+
+1. Applications that replaced the service `dmstr_api_platform_utils.cache.openapi` in their own container keep caching as before, but with a pool that is not tag-aware `invalidate()` throws `CachePoolNotTagAwareException`. Remove the replacement and set `openapi.cache_pool` to a tag-aware pool, or make the replacement tag-aware. The bundle's own storage is no longer registered for them, so `cache:clear` and `cache:pool:clear dmstr_api_platform_utils.cache.openapi` reach the replacement only if it carries a `cache.pool` tag itself. See [configuration.md](configuration.md#the-cache-pool-openapicache_pool).
+2. Applications that set `openapi.cache_pool` and clear the pool by name: `cache:pool:clear dmstr_api_platform_utils.cache.openapi` no longer exists then; clear the application's pool by its own name. `cache:clear` does not empty a pool outside `cache.system`.
+3. `CredentialEncryption::decrypt()` throws a `RuntimeException` (`Decryption failed - payload too short`) instead of a `SodiumException` for a payload shorter than nonce and MAC. Code that catches `\SodiumException` around `decrypt()` no longer catches that case; catch `\RuntimeException`, which `decrypt()` throws for every invalid payload.
+
 ## 0.10.x to 0.11.0
 
 `/api/contexts/Entrypoint` is filtered per caller and lists only the resources whose link the caller's JSON-LD entrypoint shows, fewer than API Platform's also for a caller with all rights.
