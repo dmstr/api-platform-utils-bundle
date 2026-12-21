@@ -57,9 +57,11 @@ use Symfony\Contracts\Cache\TagAwareCacheInterface;
  * {@see self::TAG} when the pool is tag-aware
  * ({@see TagAwareCacheInterface}), so all documents can be dropped at once
  * by invalidating that tag, also from another process that cannot compute
- * the keys (they contain the build id). The bundle's default pool is
- * tag-aware; a pool that is not (e.g. a plain adapter a consumer puts in
- * place of the service) gets the same entries untagged.
+ * the keys (they contain the build id); consumers do that through
+ * {@see \Dmstr\ApiPlatformUtils\OpenApi\OpenApiDocumentInvalidatorInterface}.
+ * The bundle's default pool and a pool set through `openapi.cache_pool` are
+ * tag-aware; a pool that is not (a plain adapter a consumer puts in place
+ * of the service) gets the same entries untagged and cannot be invalidated.
  *
  * Assumptions and limits:
  *
@@ -81,7 +83,8 @@ final class OpenApiDocumentCache
     /**
      * Service id of the bundle's cache pool: a TagAwareAdapter around
      * {@see self::INNER_POOL}, keeping its tag versions in that pool as
-     * well (see config/services_openapi_filter.yaml).
+     * well (see config/services_openapi_filter.yaml). With
+     * `openapi.cache_pool` set, an alias of that pool instead.
      */
     public const string POOL = 'dmstr_api_platform_utils.cache.openapi';
 

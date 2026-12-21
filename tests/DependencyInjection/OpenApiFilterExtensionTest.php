@@ -6,6 +6,10 @@ declare(strict_types=1);
 namespace Dmstr\ApiPlatformUtils\Tests\DependencyInjection;
 
 use Dmstr\ApiPlatformUtils\DependencyInjection\ApiPlatformUtilsExtension;
+use Dmstr\ApiPlatformUtils\DependencyInjection\Compiler\OpenApiCachePoolPass;
+use Dmstr\ApiPlatformUtils\OpenApi\OpenApiDocumentInvalidator;
+use Dmstr\ApiPlatformUtils\OpenApi\OpenApiDocumentInvalidatorInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Dmstr\ApiPlatformUtils\EventListener\OpenApiDocsCacheHeadersListener;
 use Dmstr\ApiPlatformUtils\OpenApi\Filter\GrantSetResolver;
 use Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentCache;
@@ -181,6 +185,88 @@ final class OpenApiFilterExtensionTest extends TestCase
         foreach (self::CACHE_SERVICES as $id) {
             self::assertFalse($container->hasDefinition($id), $id);
         }
+    }
+
+    public function testInvalidatorActsOnThePoolWhileTheCacheIsOn(): void
+    {
+        $container = $this->load([self::BASE]);
+
+        $this->assertInvalidatorAlias($container);
+        $pool = $container->getDefinition(OpenApiDocumentInvalidator::class)->getArgument('$pool');
+        self::assertInstanceOf(Reference::class, $pool);
+        self::assertSame(OpenApiDocumentCache::POOL, (string) $pool);
+        self::assertFalse($container->hasParameter(OpenApiCachePoolPass::CONFIGURED_POOL));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function configurationsWithoutCache(): iterable
+    {
+        yield 'cache_lifetime: 0' => [['openapi' => ['cache_lifetime' => 0, 'cache_pool' => 'app.pool']]];
+        yield 'filter off' => [['discovery' => ['filter_operations_by_security' => false], 'openapi' => ['cache_pool' => 'app.pool']]];
+    }
+
+    /**
+     * Without a cache the invalidator is registered all the same and gets
+     * no pool; a configured cache_pool is ignored.
+     *
+     * @param array<string, mixed> $config
+     */
+    #[DataProvider('configurationsWithoutCache')]
+    public function testInvalidatorWithoutCacheHasNoPool(array $config): void
+    {
+        $container = $this->load([self::BASE + $config]);
+
+        $this->assertInvalidatorAlias($container);
+        self::assertNull($container->getDefinition(OpenApiDocumentInvalidator::class)->getArgument('$pool'));
+        self::assertFalse($container->has(OpenApiDocumentCache::POOL));
+        self::assertFalse($container->hasParameter(OpenApiCachePoolPass::CONFIGURED_POOL));
+    }
+
+    public function testConfiguredCachePoolReplacesTheBundlesPool(): void
+    {
+        $container = $this->load([self::BASE + ['openapi' => ['cache_pool' => 'app.openapi_pool']]]);
+
+        self::assertFalse($container->hasDefinition(OpenApiDocumentCache::POOL));
+        self::assertFalse($container->hasDefinition(OpenApiDocumentCache::INNER_POOL));
+        self::assertTrue($container->hasAlias(OpenApiDocumentCache::POOL));
+        $alias = $container->getAlias(OpenApiDocumentCache::POOL);
+        self::assertSame('app.openapi_pool', (string) $alias);
+        self::assertFalse($alias->isPublic());
+        self::assertSame('app.openapi_pool', $container->getParameter(OpenApiCachePoolPass::CONFIGURED_POOL));
+
+        // cache and invalidator keep addressing the pool by its stable id
+        self::assertSame(OpenApiDocumentCache::POOL, (string) $container->getDefinition(OpenApiDocumentCache::class)->getArgument('$pool'));
+        self::assertSame(OpenApiDocumentCache::POOL, (string) $container->getDefinition(OpenApiDocumentInvalidator::class)->getArgument('$pool'));
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function invalidCachePools(): iterable
+    {
+        yield 'empty' => [''];
+        yield 'with @' => ['@app.openapi_pool'];
+        yield 'not a string' => [true];
+    }
+
+    #[DataProvider('invalidCachePools')]
+    public function testInvalidCachePoolIsRejected(mixed $value): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('dmstr_api_platform_utils.openapi.cache_pool');
+
+        $this->load([self::BASE + ['openapi' => ['cache_pool' => $value]]]);
+    }
+
+    private function assertInvalidatorAlias(ContainerBuilder $container): void
+    {
+        self::assertTrue($container->hasDefinition(OpenApiDocumentInvalidator::class));
+        self::assertTrue($container->hasAlias(OpenApiDocumentInvalidatorInterface::class));
+        $alias = $container->getAlias(OpenApiDocumentInvalidatorInterface::class);
+        self::assertSame(OpenApiDocumentInvalidator::class, (string) $alias);
+        self::assertTrue($alias->isPublic());
     }
 
     private function assertOptionalReference(string $id, mixed $argument): void

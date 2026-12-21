@@ -103,5 +103,17 @@ services:
         tags:
             - { name: doctrine.event_listener, event: postLoad }
 
+    # Drops the cached OpenAPI documents (both stages, every build) through
+    # their tag. Registered in every configuration, so a consumer can inject
+    # the interface unconditionally; $pool is set by the extension only
+    # while the document cache is active, otherwise the call does nothing.
+    Dmstr\ApiPlatformUtils\OpenApi\OpenApiDocumentInvalidator:
+        arguments:
+            $pool: ~
+
+    Dmstr\ApiPlatformUtils\OpenApi\OpenApiDocumentInvalidatorInterface:
+        alias: Dmstr\ApiPlatformUtils\OpenApi\OpenApiDocumentInvalidator
+        public: true
+
 # - revised 2026-11-30 (OperationGrantChecker service)
 # - revised 2026-11-30 (DocumentedOperationMap service)

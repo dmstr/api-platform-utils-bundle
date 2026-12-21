@@ -9,7 +9,6 @@ use Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentCache;
 use Dmstr\ApiPlatformUtils\Tests\Fixtures\OpenApiFilter\OpenApi\CountingDocumentFilter;
 use Dmstr\ApiPlatformUtils\Tests\Fixtures\OpenApiFilter\OpenApi\ForeignPathDecorator;
 use Dmstr\ApiPlatformUtils\Tests\Fixtures\OpenApiFilter\Resource\Pamphlet;
-use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 use Symfony\Component\Cache\Adapter\TagAwareAdapter;
 use Symfony\Component\Filesystem\Filesystem;
@@ -173,16 +172,5 @@ final class OpenApiDocumentCacheKernelTest extends OpenApiFilterKernelTestCase
     private static function builds(): array
     {
         return [ForeignPathDecorator::$builds, CountingDocumentFilter::$builds];
-    }
-
-    private function clientWithEmptyPool(string $environment): KernelBrowser
-    {
-        $client = self::clientFor($environment);
-        $clearer = $client->getContainer()->get('cache.system_clearer');
-        self::assertInstanceOf(Psr6CacheClearer::class, $clearer);
-        self::assertTrue($clearer->hasPool(OpenApiDocumentCache::POOL));
-        $clearer->clearPool(OpenApiDocumentCache::POOL);
-
-        return $client;
     }
 }
