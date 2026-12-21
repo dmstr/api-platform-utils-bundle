@@ -88,10 +88,14 @@ final class AddHydraOperationsSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $data = json_decode($content, true);
-        if (!is_array($data)) {
+        // Decoded as objects, so that the body is re-encoded as it came: an
+        // associative decode would turn every empty JSON object into `[]`.
+        // Only top-level members are read, through a shallow array view.
+        $document = json_decode($content);
+        if (!$document instanceof \stdClass) {
             return;
         }
+        $data = (array) $document;
 
         if ($isItemRequest) {
             if (!isset($data['@id']) || !isset($data['@type'])) {
@@ -214,8 +218,8 @@ final class AddHydraOperationsSubscriber implements EventSubscriberInterface
             }
 
             if (!empty($operations)) {
-                $data['hydra:operation'] = $operations;
-                $response->setContent(json_encode($data));
+                $document->{'hydra:operation'} = $operations;
+                $response->setContent(json_encode($document));
             }
 
             // With security filtering active the advertised operations depend

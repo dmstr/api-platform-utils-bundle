@@ -300,6 +300,24 @@ final class AddHydraOperationsSubscriberTest extends TestCase
         $this->assertNotContains('Authorization', $response->getVary());
     }
 
+    public function testEmptyObjectsAndListsOfTheBodyAreKeptAsTheyCame(): void
+    {
+        $response = $this->dispatch($this->createSubscriber(null), $this->createItemGetOperation(), [
+            '@id' => '/api/admin/things/abc12345',
+            '@type' => 'Thing',
+            'id' => 'abc12345',
+            'settings' => new \ArrayObject(),
+            'nested' => ['limits' => new \ArrayObject(), 'labels' => []],
+            'tags' => [],
+        ]);
+
+        $body = (string) $response->getContent();
+        self::assertStringContainsString('"settings":{}', $body);
+        self::assertStringContainsString('"nested":{"limits":{},"labels":[]}', $body);
+        self::assertStringContainsString('"tags":[]', $body);
+        self::assertStringContainsString('"hydra:operation":[', $body);
+    }
+
     public function testItemIdIsSubstitutedIntoOperationUrls(): void
     {
         $subscriber = $this->createSubscriber(new SpyAccessChecker(true));
