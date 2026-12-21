@@ -16,8 +16,8 @@ use Symfony\Component\Serializer\SerializerInterface;
 
 /**
  * Embeds the label of to-one relations in JSON-LD collection responses:
- * `"parent": "/api/einheits/0b1…"` becomes
- * `"parent": {"@id": "/api/einheits/0b1…", "bezeichnung": "Erdgeschoss"}`.
+ * `"parent": "/api/rooms/0b1…"` becomes
+ * `"parent": {"@id": "/api/rooms/0b1…", "name": "Ground floor"}`.
  *
  * The label property is the one the schema announces as `x-label-property`
  * (shared {@see RelationLabelPropertyResolver}), so a client reads the label

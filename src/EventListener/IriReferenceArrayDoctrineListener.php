@@ -16,7 +16,7 @@ use Doctrine\ORM\Events;
  *
  * Covers the read path for both ApiPlatform State Providers and any
  * Repository-driven access. The write path is handled by
- * App\State\IriReferenceArrayPersistProcessor.
+ * Dmstr\ApiPlatformUtils\State\IriReferenceArrayPersistProcessor.
  */
 #[AsDoctrineListener(event: Events::postLoad)]
 final class IriReferenceArrayDoctrineListener

@@ -6,10 +6,12 @@ declare(strict_types=1);
 namespace Dmstr\ApiPlatformUtils\Tests\Kernel;
 
 use ApiPlatform\OpenApi\OpenApi;
+use Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentCache;
 use Dmstr\ApiPlatformUtils\OpenApi\Filter\PathItemOperations;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\CacheClearer\Psr6CacheClearer;
 
 /**
  * Base of the kernel tests that run the OpenAPI filter end to end on
@@ -30,6 +32,21 @@ abstract class OpenApiFilterKernelTestCase extends WebTestCase
         self::ensureKernelShutdown();
 
         return static::createClient(['environment' => $environment, 'debug' => true]);
+    }
+
+    /**
+     * Client of `$environment` whose default document cache pool (derived
+     * from `cache.system`) has been cleared through the system clearer.
+     */
+    protected static function clientWithEmptyPool(string $environment): KernelBrowser
+    {
+        $client = self::clientFor($environment);
+        $clearer = $client->getContainer()->get('cache.system_clearer');
+        self::assertInstanceOf(Psr6CacheClearer::class, $clearer);
+        self::assertTrue($clearer->hasPool(OpenApiDocumentCache::POOL));
+        $clearer->clearPool(OpenApiDocumentCache::POOL);
+
+        return $client;
     }
 
     /**

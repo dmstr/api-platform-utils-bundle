@@ -1,15 +1,33 @@
-<!-- file generated with AI assistance: Claude Code - 2026-07-22, revised 2026-10-08 13:37:13 UTC -->
+<!-- file generated with AI assistance: Claude Code - 2026-07-22 -->
 
 # Changelog
 
-## 0.11.1 (2026-12-08)
+## [Unreleased]
 
-PostgreSQL fixes for UUID lookups. The same fix is available for the 0.6 line as 0.6.1.
+### Changed
+
+- The default pool `dmstr_api_platform_utils.cache.openapi` of the OpenAPI document cache is a `TagAwareAdapter` around a child of `cache.system` (`.dmstr_api_platform_utils.cache.openapi.inner`, registered with the cache clearers under the name of the outer pool), and every entry of both stages, the unfiltered document and the filtered document per grant set, carries one bundle-internal tag. Keys, lifetime, the bypasses and the life cycle of the system cache are unchanged; a pool that is not tag-aware gets the same entries untagged. Consumer action only for applications that replaced the service `dmstr_api_platform_utils.cache.openapi`: with a pool that is not tag-aware, `invalidate()` throws `CachePoolNotTagAwareException`, and the bundle's storage is no longer registered, so the cache clearers know a pool of that name only if the replacement carries a `cache.pool` tag. See [docs/upgrading.md](docs/upgrading.md).
+- The removal of the deprecated aliases `openapi.filter_operations_by_security` and `openapi.show_object_dependent_operations` moves from `0.12.0` to `0.13.0`; they keep working unchanged. The deprecation message and `config:dump-reference` name `0.13.0`. See [docs/upgrading.md](docs/upgrading.md).
+- `symfony/cache` (`^7.0`) and `symfony/cache-contracts` (`^3.0`) are required explicitly; they were already installed through `symfony/framework-bundle`.
+- README restructured into Introduction, Installation, Configuration, Usage and Features; the details moved to `docs/` (configuration, discovery filter, guard test, Hydra operations, custom actions, sorting, schema enhancements, UUIDs and encryption, console commands, upgrading, development). New in the documentation: the patched `/api/docs.jsonld` with `rdfs:label`, the manual wiring of `IriReferenceArraySchemaFactory`, `IriReferenceArrayPersistProcessor` and `JwtSecurityDecorator`, `UuidSearchFilter`, the partial UUID item provider and the console commands.
+- `config:dump-reference` states which keys have no effect (`credential_encryption.enabled`, `relation_field_decorator.enabled` and `.decoration_priority`, `hydra_operations.enabled` and `.event_priority`), and that `credential_encryption.key` takes 32 raw bytes, not base64.
+- The package description names the per-caller discovery filter and no API Platform major, as `^3.0|^4.0` is allowed.
+- Comments and test data use neutral examples instead of internal names and German data.
 
 ### Fixed
 
 - `UuidSearchFilter` binds UUID lists (`IN (...)`, e.g. `?relation[]=…`) per platform, with the same decision as the Doctrine bridge's UID types: RFC 4122 strings with `ArrayParameterType::STRING` on platforms with a native GUID type (PostgreSQL `uuid`), 16-byte binaries with `ArrayParameterType::BINARY` everywhere else. They were always bound as binary, so `exact` filters on UUID relations failed on PostgreSQL. MySQL, MariaDB and SQLite are unchanged; single values keep the `uuid` type.
 - `UuidResolver` resolves partial ids of `guid` identifiers on PostgreSQL through the native SQL lookup with a `::text` cast: `guid` is a native `uuid` column there, and the DQL `LIKE` failed with `operator does not exist: uuid ~~ unknown`. Other platforms keep the DQL `LIKE`.
+- The kernel tests ran out of memory with PHP's 128M default; `phpunit.dist.xml` now sets 512M for every runner.
+- `CredentialEncryption::decrypt()` threw a `SodiumException` instead of a `RuntimeException` for a payload shorter than nonce and MAC.
+- `composer.json` suggests `dmstr/openapi-json-schema-bundle`, which `AbstractJsonSchemaInputCommand` needs.
+- Docblocks named a nonexistent `IriReferenceArrayDenormalizer`, `App\` classes and the wrong cipher (`crypto_secretbox` is XSalsa20-Poly1305).
+
+### Added
+
+- `Dmstr\ApiPlatformUtils\OpenApi\OpenApiDocumentInvalidatorInterface::invalidate()` drops the cached OpenAPI documents, the unfiltered and every filtered document together, also entries another container build wrote to the same storage, through the cache tag; consumers need neither keys nor the tag name. Autowirable in every configuration; with `openapi.cache_lifetime: 0` or the discovery filter off it does nothing. It throws `Dmstr\ApiPlatformUtils\OpenApi\Exception\CachePoolNotTagAwareException` (a `LogicException`) when the pool in use is not tag-aware, and a `RuntimeException` when the pool cannot store the invalidation. Call it after the transaction has committed; it does not see changes made past the application and drops neither resource metadata, the Hydra documentation nor the entrypoint context. See [docs/discovery-filter.md](docs/discovery-filter.md#invalidating-the-documents).
+- `openapi.cache_pool` (default `null`, the bundle's own pool): the service id (without `@`) of a tag-aware pool (`Symfony\Contracts\Cache\TagAwareCacheInterface`) of the application, e.g. a store shared by web and worker processes, which an invalidation from another process must reach. `dmstr_api_platform_utils.cache.openapi` then is an alias of that pool and the bundle's own pool is not registered, so `cache:pool:clear dmstr_api_platform_utils.cache.openapi` no longer exists; clear the pool by its own name. A missing service or a pool that is not tag-aware fails the container build with a message naming the key and the service id. Ignored while the cache is off. See [docs/configuration.md](docs/configuration.md#the-cache-pool-openapicache_pool).
+- `LICENSE` file (MIT, as declared in `composer.json`).
 
 ## 0.11.0 (2026-12-02)
 
@@ -177,7 +195,4 @@ Part of issue #21 (the filtering of the Hydra documentation `/api/docs.jsonld` s
 
 See git history.
 
-<!-- - revised 2026-11-30 (release 0.8.2) -->
-<!-- - revised 2026-11-30 (release 0.9.0: OpenAPI filter, guard test) -->
-<!-- - revised 2026-12-01 (release 0.10.0: discovery switches, Hydra documentation and entrypoint filter) -->
-<!-- - revised 2026-12-02 (release 0.11.0: Entrypoint context filter, ETag of the Hydra documentation) -->
+[Unreleased]: https://github.com/dmstr/api-platform-utils-bundle/compare/0.11.0...HEAD

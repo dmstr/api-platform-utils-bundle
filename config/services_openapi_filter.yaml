@@ -37,10 +37,26 @@ services:
 
     # The bundle's own cache area in the life cycle of the system cache
     # (cleared by cache:clear, APCu versioned by the container build), the
-    # same way API Platform defines api_platform.cache.openapi.
-    dmstr_api_platform_utils.cache.openapi:
+    # same way API Platform defines api_platform.cache.openapi. Built like
+    # a FrameworkBundle pool with `tags: true`: the storage is the inner
+    # pool, registered with the cache clearers under the name of the outer
+    # one (same namespace as before), and the TagAwareAdapter keeps its tag
+    # versions in that storage too, so clearing it drops entries and tags.
+    .dmstr_api_platform_utils.cache.openapi.inner:
         parent: cache.system
-        tags: ['cache.pool']
+        tags:
+            - cache.pool: { name: dmstr_api_platform_utils.cache.openapi }
+
+    dmstr_api_platform_utils.cache.openapi:
+        class: Symfony\Component\Cache\Adapter\TagAwareAdapter
+        arguments:
+            - '@.dmstr_api_platform_utils.cache.openapi.inner'
+            - ~
+        calls:
+            - setLogger: ['@?logger']
+        tags:
+            - cache.taggable: { pool: dmstr_api_platform_utils.cache.openapi }
+            - monolog.logger: { channel: cache }
 
     # Unfiltered document per base_url/spec_version, filtered document per
     # grant set. $buildId is set by the extension to the runtime parameter

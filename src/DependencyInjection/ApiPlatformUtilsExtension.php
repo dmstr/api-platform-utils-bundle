@@ -6,13 +6,16 @@ declare(strict_types=1);
 namespace Dmstr\ApiPlatformUtils\DependencyInjection;
 
 use ApiPlatform\Doctrine\Orm\Filter\SortFilter;
+use Dmstr\ApiPlatformUtils\DependencyInjection\Compiler\OpenApiCachePoolPass;
 use Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentCache;
+use Dmstr\ApiPlatformUtils\OpenApi\OpenApiDocumentInvalidator;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Extension\Extension;
 use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
 use Symfony\Component\DependencyInjection\Parameter;
+use Symfony\Component\DependencyInjection\Reference;
 
 /**
  * DependencyInjection extension for API Platform Utils Bundle
@@ -116,10 +119,25 @@ class ApiPlatformUtilsExtension extends Extension
                 // while the container is compiled.
                 $container->getDefinition(OpenApiDocumentCache::class)
                     ->setArgument('$buildId', new Parameter('container.build_id'));
+                // the invalidator acts only while there is a cache
+                $container->getDefinition(OpenApiDocumentInvalidator::class)
+                    ->setArgument('$pool', new Reference(OpenApiDocumentCache::POOL));
+
+                $cachePool = $config['openapi']['cache_pool'];
+                if (null !== $cachePool) {
+                    // the consumer's pool replaces the bundle's own; the
+                    // pool id stays the one handle (OpenApiCachePoolPass
+                    // checks it is tag-aware once all services are known)
+                    $container->removeDefinition(OpenApiDocumentCache::POOL);
+                    $container->removeDefinition(OpenApiDocumentCache::INNER_POOL);
+                    $container->setAlias(OpenApiDocumentCache::POOL, $cachePool);
+                    $container->setParameter(OpenApiCachePoolPass::CONFIGURED_POOL, $cachePool);
+                }
             } else {
                 // cache disabled: the factory gets no cache collaborator
                 $container->removeDefinition(OpenApiDocumentCache::class);
                 $container->removeDefinition(OpenApiDocumentCache::POOL);
+                $container->removeDefinition(OpenApiDocumentCache::INNER_POOL);
             }
         }
     }

@@ -21,7 +21,7 @@ final class UuidResolverTest extends TestCase
 {
     public function testPostgresSqlCastsToTextAndAvoidsMysqlFunctions(): void
     {
-        $sql = UuidResolver::buildPartialUuidSql(new PostgreSQLPlatform(), 'za7_api_configuration', 'id');
+        $sql = UuidResolver::buildPartialUuidSql(new PostgreSQLPlatform(), 'api_configuration', 'id');
 
         self::assertStringContainsString('id::text', $sql);
         self::assertStringContainsString("REPLACE(LOWER(id::text), '-', '')", $sql);
@@ -31,7 +31,7 @@ final class UuidResolverTest extends TestCase
 
     public function testMysqlSqlUsesHexFunctions(): void
     {
-        $sql = UuidResolver::buildPartialUuidSql(new MySQL80Platform(), 'za7_api_configuration', 'id');
+        $sql = UuidResolver::buildPartialUuidSql(new MySQL80Platform(), 'api_configuration', 'id');
 
         self::assertStringContainsString('BIN_TO_UUID(id)', $sql);
         self::assertStringContainsString('HEX(id)', $sql);
