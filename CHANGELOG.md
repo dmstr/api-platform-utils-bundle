@@ -20,6 +20,8 @@ The OpenAPI document cache can be dropped on request: `OpenApiDocumentInvalidato
 
 ### Fixed
 
+- `UuidSearchFilter` binds UUID lists (`IN (...)`, e.g. `?relation[]=…`) per platform, with the same decision as the Doctrine bridge's UID types: RFC 4122 strings with `ArrayParameterType::STRING` on platforms with a native GUID type (PostgreSQL `uuid`), 16-byte binaries with `ArrayParameterType::BINARY` everywhere else. They were always bound as binary, so `exact` filters on UUID relations failed on PostgreSQL. MySQL, MariaDB and SQLite are unchanged; single values keep the `uuid` type.
+- `UuidResolver` resolves partial ids of `guid` identifiers on PostgreSQL through the native SQL lookup with a `::text` cast: `guid` is a native `uuid` column there, and the DQL `LIKE` failed with `operator does not exist: uuid ~~ unknown`. Other platforms keep the DQL `LIKE`.
 - The kernel tests ran out of memory with PHP's 128M default; `phpunit.dist.xml` now sets 512M for every runner.
 - `CredentialEncryption::decrypt()` threw a `SodiumException` instead of a `RuntimeException` for a payload shorter than nonce and MAC.
 - `composer.json` suggests `dmstr/openapi-json-schema-bundle`, which `AbstractJsonSchemaInputCommand` needs.
