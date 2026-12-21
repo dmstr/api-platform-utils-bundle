@@ -12,7 +12,6 @@ use Doctrine\ORM\EntityNotFoundException;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Symfony\Component\Serializer\SerializerAwareInterface;
-use Symfony\Component\Serializer\SerializerInterface;
 
 /**
  * Embeds the label of to-one relations in JSON-LD collection responses:
@@ -37,6 +36,8 @@ use Symfony\Component\Serializer\SerializerInterface;
  */
 final class RelationLabelNormalizer implements NormalizerInterface, DenormalizerInterface, SerializerAwareInterface
 {
+    use DecoratedItemNormalizerTrait;
+
     private const FORMAT = 'jsonld';
 
     public function __construct(
@@ -104,37 +105,5 @@ final class RelationLabelNormalizer implements NormalizerInterface, Denormalizer
         }
 
         return $normalized;
-    }
-
-    public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
-    {
-        return $this->decorated->supportsNormalization($data, $format, $context);
-    }
-
-    public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): mixed
-    {
-        if (!$this->decorated instanceof DenormalizerInterface) {
-            throw new \LogicException(\sprintf('The decorated normalizer must implement "%s".', DenormalizerInterface::class));
-        }
-
-        return $this->decorated->denormalize($data, $type, $format, $context);
-    }
-
-    public function supportsDenormalization(mixed $data, string $type, ?string $format = null, array $context = []): bool
-    {
-        return $this->decorated instanceof DenormalizerInterface
-            && $this->decorated->supportsDenormalization($data, $type, $format, $context);
-    }
-
-    public function getSupportedTypes(?string $format): array
-    {
-        return $this->decorated->getSupportedTypes($format);
-    }
-
-    public function setSerializer(SerializerInterface $serializer): void
-    {
-        if ($this->decorated instanceof SerializerAwareInterface) {
-            $this->decorated->setSerializer($serializer);
-        }
     }
 }
