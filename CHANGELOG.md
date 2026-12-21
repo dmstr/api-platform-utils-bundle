@@ -6,7 +6,7 @@
 
 ## 0.12.0 (2026-12-21)
 
-The OpenAPI document cache can be dropped on request: `OpenApiDocumentInvalidatorInterface::invalidate()` drops the unfiltered and every filtered document through a cache tag, and the new key `openapi.cache_pool` keeps the documents in a tag-aware pool of the application, e.g. a store shared by web and worker processes. Nothing changes with the default configuration; consumer action only for applications that replaced the service `dmstr_api_platform_utils.cache.openapi` or set `openapi.cache_pool`, see [docs/upgrading.md](docs/upgrading.md#011x-to-0120). The deprecated `openapi.*` aliases of the discovery switches stay until 0.13.0.
+The OpenAPI document cache can be dropped on request: `OpenApiDocumentInvalidatorInterface::invalidate()` drops the unfiltered and every filtered document through a cache tag, and the new key `openapi.cache_pool` keeps the documents in a tag-aware pool of the application, e.g. a store shared by web and worker processes. Nothing changes with the default configuration; consumer action only for applications that replaced the service `dmstr_api_platform_utils.cache.openapi` or set `openapi.cache_pool`, see [docs/upgrading.md](docs/upgrading.md#011x-to-0120). UUID lookups work on PostgreSQL: `UuidSearchFilter` binds UUID lists per platform, and `UuidResolver` resolves partial `guid` ids there through native SQL (the same fix as 0.6.1 for the 0.6 line). The deprecated `openapi.*` aliases of the discovery switches stay until 0.13.0.
 
 ### Changed
 
