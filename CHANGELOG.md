@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+## 0.12.0 (2026-12-21)
+
+The OpenAPI document cache can be dropped on request: `OpenApiDocumentInvalidatorInterface::invalidate()` drops the unfiltered and every filtered document through a cache tag, and the new key `openapi.cache_pool` keeps the documents in a tag-aware pool of the application, e.g. a store shared by web and worker processes. Nothing changes with the default configuration; consumer action only for applications that replaced the service `dmstr_api_platform_utils.cache.openapi` or set `openapi.cache_pool`, see [docs/upgrading.md](docs/upgrading.md#011x-to-0120). The deprecated `openapi.*` aliases of the discovery switches stay until 0.13.0.
+
 ### Changed
 
 - The default pool `dmstr_api_platform_utils.cache.openapi` of the OpenAPI document cache is a `TagAwareAdapter` around a child of `cache.system` (`.dmstr_api_platform_utils.cache.openapi.inner`, registered with the cache clearers under the name of the outer pool), and every entry of both stages, the unfiltered document and the filtered document per grant set, carries one bundle-internal tag. Keys, lifetime, the bypasses and the life cycle of the system cache are unchanged; a pool that is not tag-aware gets the same entries untagged. Consumer action only for applications that replaced the service `dmstr_api_platform_utils.cache.openapi`: with a pool that is not tag-aware, `invalidate()` throws `CachePoolNotTagAwareException`, and the bundle's storage is no longer registered, so the cache clearers know a pool of that name only if the replacement carries a `cache.pool` tag. See [docs/upgrading.md](docs/upgrading.md).
@@ -193,4 +197,4 @@ Part of issue #21 (the filtering of the Hydra documentation `/api/docs.jsonld` s
 
 See git history.
 
-[Unreleased]: https://github.com/dmstr/api-platform-utils-bundle/compare/0.11.0...HEAD
+[Unreleased]: https://github.com/dmstr/api-platform-utils-bundle/compare/0.12.0...HEAD
