@@ -6,6 +6,7 @@ declare(strict_types=1);
 namespace Dmstr\ApiPlatformUtils\Service;
 
 use ApiPlatform\JsonSchema\Schema;
+use ApiPlatform\JsonSchema\SchemaFactory;
 use ApiPlatform\JsonSchema\SchemaFactoryInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
@@ -98,7 +99,11 @@ final class EmptyObjectPathResolver
      */
     private function build(string $class): array
     {
-        $schema = ($this->schemaFactory)()->buildSchema($class, 'json', Schema::TYPE_OUTPUT, null, null, []);
+        // No operation and no groups: every property of the class itself.
+        // FORCE_SUBSCHEMA makes the factory describe the class instead of
+        // picking one of its operations, which yields no item definition
+        // for a resource that has collection operations only.
+        $schema = ($this->schemaFactory)()->buildSchema($class, 'json', Schema::TYPE_OUTPUT, null, null, [SchemaFactory::FORCE_SUBSCHEMA => true]);
         $root = $schema->getRootDefinitionKey();
         if (null === $root) {
             return [];

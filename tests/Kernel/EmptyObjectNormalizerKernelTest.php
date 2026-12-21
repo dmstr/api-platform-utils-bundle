@@ -72,6 +72,12 @@ final class EmptyObjectNormalizerKernelTest extends KernelTestCase
         self::assertTrue(array_is_list($decoded['hydra:member'] ?? $decoded));
     }
 
+    #[DataProvider('formats')]
+    public function testAResourceWithACollectionOperationOnlyIsCovered(string $accept): void
+    {
+        self::assertStringContainsString('"counts":{}', self::body('/api/summaries', $accept));
+    }
+
     public function testSwitchedOffTheResponseKeepsTheArrays(): void
     {
         $body = self::body('/api/preferences/empty', 'application/json', TestKernel::ENV_EMPTY_OBJECTS_OFF);

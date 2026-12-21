@@ -10,15 +10,19 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
 
 /**
- * Serves `empty` (all arrays empty, with an equally empty embedded parent)
- * and `filled`.
+ * Serves the preferences `empty` (all arrays empty, with an equally empty
+ * embedded parent) and `filled`, and one empty {@see Summary}.
  *
- * @implements ProviderInterface<Preference>
+ * @implements ProviderInterface<Preference|Summary>
  */
 final class PreferenceProvider implements ProviderInterface
 {
     public function provide(Operation $operation, array $uriVariables = [], array $context = []): object|array|null
     {
+        if (Summary::class === $operation->getClass()) {
+            return [new Summary()];
+        }
+
         $parent = new Preference();
         $parent->id = 'parent';
 
