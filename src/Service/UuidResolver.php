@@ -50,14 +50,30 @@ class UuidResolver
         // Determine if entity uses binary UUID or string UUID
         $metadata = $this->entityManager->getClassMetadata($entityClass);
         $idFieldType = $metadata->getTypeOfField('id');
+        $platform = $this->entityManager->getConnection()->getDatabasePlatform();
 
-        if ($idFieldType === 'guid') {
+        if (self::usesStringLookup($idFieldType, $platform)) {
             // String UUID (CHAR(36)) - use DQL
             return $this->findByPartialStringUuid($entityClass, $partialId);
         } else {
-            // Binary UUID (BINARY(16)) - use native SQL
+            // Binary UUID (BINARY(16)) or native `uuid` column - use native SQL
             return $this->findByPartialBinaryUuid($entityClass, $partialId);
         }
+    }
+
+    /**
+     * Whether the partial match can run as a DQL `LIKE` on the id column.
+     *
+     * Only a `guid` id stored as a CHAR(36) string qualifies. On PostgreSQL
+     * the `guid` type is a native `uuid` column, which has no `LIKE` operator
+     * (`operator does not exist: uuid ~~ unknown`), so it takes the native SQL
+     * branch with its `::text` cast, like the Symfony `uuid` type.
+     *
+     * Public + static so it can be unit-tested per platform without a database.
+     */
+    public static function usesStringLookup(?string $idFieldType, AbstractPlatform $platform): bool
+    {
+        return $idFieldType === 'guid' && !$platform instanceof PostgreSQLPlatform;
     }
 
     /**

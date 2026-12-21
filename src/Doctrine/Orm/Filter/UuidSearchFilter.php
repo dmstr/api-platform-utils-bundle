@@ -11,6 +11,7 @@ use ApiPlatform\Doctrine\Orm\Util\QueryNameGeneratorInterface;
 use ApiPlatform\Metadata\Operation;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Component\Uid\AbstractUid;
 
@@ -28,8 +29,16 @@ use Symfony\Component\Uid\AbstractUid;
  * This decorator delegates `apply()` to the wrapped SearchFilter and then
  * walks the resulting QueryBuilder parameters. Any parameter whose value is
  * an `AbstractUid` (or array of `AbstractUid`) with the default string type
- * is re-bound with the explicit `uuid` Doctrine type so the registered
- * UuidType converts the value to the correct binary representation.
+ * is re-bound so it matches the column representation of the Doctrine
+ * bridge's UID types:
+ *  - a single value with the explicit `uuid` Doctrine type, whose
+ *    converter already picks the representation per platform;
+ *  - an array of values (`IN (...)`) as RFC 4122 strings with
+ *    `ArrayParameterType::STRING` on platforms with a native GUID type
+ *    (PostgreSQL `uuid`, SQL Server `UNIQUEIDENTIFIER`), otherwise as
+ *    16-byte binaries with `ArrayParameterType::BINARY` (MySQL/MariaDB/SQLite
+ *    `BINARY(16)`/`BLOB`). The decision mirrors
+ *    `Symfony\Bridge\Doctrine\Types\AbstractUidType`.
  *
  * Wired in transparently via {@see \Dmstr\ApiPlatformUtils\DependencyInjection\Compiler\UuidSearchFilterCompilerPass}.
  */
@@ -61,11 +70,20 @@ final class UuidSearchFilter implements OrmFilterInterface
             if (\is_array($value) && [] !== $value && reset($value) instanceof AbstractUid
                 && (null === $type || ArrayParameterType::STRING === $type)
             ) {
-                $binary = array_map(
-                    static fn (mixed $v): mixed => $v instanceof AbstractUid ? $v->toBinary() : $v,
+                $nativeGuid = self::hasNativeGuidType(
+                    $queryBuilder->getEntityManager()->getConnection()->getDatabasePlatform()
+                );
+                $converted = array_map(
+                    static fn (mixed $v): mixed => $v instanceof AbstractUid
+                        ? ($nativeGuid ? $v->toRfc4122() : $v->toBinary())
+                        : $v,
                     $value,
                 );
-                $queryBuilder->setParameter($param->getName(), $binary, ArrayParameterType::BINARY);
+                $queryBuilder->setParameter(
+                    $param->getName(),
+                    $converted,
+                    $nativeGuid ? ArrayParameterType::STRING : ArrayParameterType::BINARY,
+                );
             }
         }
     }
@@ -73,5 +91,16 @@ final class UuidSearchFilter implements OrmFilterInterface
     public function getDescription(string $resourceClass): array
     {
         return $this->inner->getDescription($resourceClass);
+    }
+
+    /**
+     * Same check as the Doctrine bridge's (internal) `PlatformHelper`: a
+     * platform has a native GUID type when its GUID declaration differs from
+     * the CHAR(36) fallback of {@see AbstractPlatform::getGuidTypeDeclarationSQL()}.
+     */
+    private static function hasNativeGuidType(AbstractPlatform $platform): bool
+    {
+        return $platform->getGuidTypeDeclarationSQL([])
+            !== $platform->getStringTypeDeclarationSQL(['fixed' => true, 'length' => 36]);
     }
 }
