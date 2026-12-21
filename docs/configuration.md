@@ -20,6 +20,8 @@ dmstr_api_platform_utils:
         label_property_candidates: [name, title, label, displayName, email]
     schema_default_cleanup:
         enabled: true
+    empty_objects:
+        enabled: true
     discovery:
         filter_operations_by_security: true      # no default in the tree, true when unset
         show_object_dependent_operations: true   # no default in the tree, true when unset
@@ -60,6 +62,7 @@ dmstr_api_platform_utils:
 | `relation_field_decorator.api_prefix` | `/api` | prefix of the `x-collection` URLs, see [schema-enhancements.md](schema-enhancements.md) |
 | `relation_field_decorator.label_property_candidates` | `[name, title, label, displayName, email]` | label property of a relation, in order of preference; also used by `auto_order` and `relation_labels`. Lists from several files are appended and de-duplicated |
 | `schema_default_cleanup.enabled` | `true` | drop schema defaults the property schema rejects, see [schema-enhancements.md](schema-enhancements.md#invalid-defaults-in-schemas-schema_default_cleanup) |
+| `empty_objects.enabled` | `true` | serialise an empty map as `{}` where the output schema says `type: object`, see [schema-enhancements.md](schema-enhancements.md#empty-objects-in-responses-empty_objects) |
 | `discovery.filter_operations_by_security` | `true` | filter the OpenAPI document, the Hydra documentation and the entrypoint per caller, see [discovery-filter.md](discovery-filter.md). Build time: `true` or `false` only, no environment variable |
 | `discovery.show_object_dependent_operations` | `true` | list operations whose expression needs `object` or `previous_object`. Runtime: an environment variable is allowed |
 | `openapi.cache_lifetime` | `3600` | seconds a built OpenAPI document is cached, `0` disables the cache |

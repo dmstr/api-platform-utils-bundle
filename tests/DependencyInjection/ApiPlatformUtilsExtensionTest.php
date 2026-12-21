@@ -10,6 +10,8 @@ use Dmstr\ApiPlatformUtils\Doctrine\Orm\Extension\StableOrderExtension;
 use Dmstr\ApiPlatformUtils\EventSubscriber\AddHydraOperationsSubscriber;
 use Dmstr\ApiPlatformUtils\Metadata\AutoOrderResourceMetadataCollectionFactory;
 use Dmstr\ApiPlatformUtils\OpenApi\InvalidDefaultSchemaDecorator;
+use Dmstr\ApiPlatformUtils\Serializer\EmptyObjectPassThroughNormalizer;
+use Dmstr\ApiPlatformUtils\Service\EmptyObjectPathResolver;
 use Dmstr\ApiPlatformUtils\Service\OperationGrantChecker;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
@@ -83,6 +85,26 @@ final class ApiPlatformUtilsExtensionTest extends TestCase
 
         $off = $this->load([self::BASE + ['schema_default_cleanup' => ['enabled' => false]]]);
         self::assertFalse($off->hasDefinition(InvalidDefaultSchemaDecorator::class));
+    }
+
+    public function testEmptyObjectsAreOnByDefaultAndCanBeSwitchedOff(): void
+    {
+        $on = $this->load([self::BASE]);
+        self::assertSame(
+            'api_platform.serializer.normalizer.item',
+            $on->getDefinition('dmstr_api_platform_utils.empty_object_normalizer.json')->getDecoratedService()[0],
+        );
+        self::assertSame(
+            'api_platform.jsonld.normalizer.item',
+            $on->getDefinition('dmstr_api_platform_utils.empty_object_normalizer.jsonld')->getDecoratedService()[0],
+        );
+        self::assertTrue($on->getDefinition(EmptyObjectPassThroughNormalizer::class)->hasTag('serializer.normalizer'));
+
+        $off = $this->load([self::BASE + ['empty_objects' => ['enabled' => false]]]);
+        self::assertFalse($off->hasDefinition('dmstr_api_platform_utils.empty_object_normalizer.json'));
+        self::assertFalse($off->hasDefinition('dmstr_api_platform_utils.empty_object_normalizer.jsonld'));
+        self::assertFalse($off->hasDefinition(EmptyObjectPassThroughNormalizer::class));
+        self::assertFalse($off->hasDefinition(EmptyObjectPathResolver::class));
     }
 
     public function testLabelCandidatesOfSeveralConfigsAreDeduplicated(): void

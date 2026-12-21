@@ -9,9 +9,11 @@ use ApiPlatform\Doctrine\Orm\Filter\SortFilter;
 use Dmstr\ApiPlatformUtils\DependencyInjection\Compiler\OpenApiCachePoolPass;
 use Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentCache;
 use Dmstr\ApiPlatformUtils\OpenApi\OpenApiDocumentInvalidator;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Extension\Extension;
 use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
 use Symfony\Component\DependencyInjection\Parameter;
@@ -57,6 +59,7 @@ class ApiPlatformUtilsExtension extends Extension
         $container->setParameter('dmstr_api_platform_utils.relation_labels.enabled', $config['relation_labels']['enabled']);
 
         $container->setParameter('dmstr_api_platform_utils.schema_default_cleanup.enabled', $config['schema_default_cleanup']['enabled']);
+        $container->setParameter('dmstr_api_platform_utils.empty_objects.enabled', $config['empty_objects']['enabled']);
 
         $filterOperationsBySecurity = $this->resolveFilterOperationsBySecurity($config);
         $showObjectDependentOperations = $this->resolveShowObjectDependentOperations($config, $container);
@@ -102,6 +105,21 @@ class ApiPlatformUtilsExtension extends Extension
         // On by default: it only removes defaults the schema itself rejects.
         if ($config['schema_default_cleanup']['enabled']) {
             $loader->load('services_schema_default_cleanup.yaml');
+        }
+
+        // On by default: an empty map becomes {} where the schema says
+        // object, so the response matches the resource's own schema.
+        if ($config['empty_objects']['enabled']) {
+            $loader->load('services_empty_objects.yaml');
+
+            // Debug: schemas change without a container rebuild (edited
+            // schema files), so the paths live for one process only.
+            if ($container->hasParameter('kernel.debug') && $container->getParameter('kernel.debug')) {
+                $container->setDefinition(
+                    'dmstr_api_platform_utils.cache.empty_objects',
+                    new Definition(ArrayAdapter::class, [0, false]),
+                );
+            }
         }
 
         // On by default: filters the discovery documents (OpenAPI document,
