@@ -120,6 +120,7 @@ class ApiPlatformUtilsExtension extends Extension
                 // cache disabled: the factory gets no cache collaborator
                 $container->removeDefinition(OpenApiDocumentCache::class);
                 $container->removeDefinition(OpenApiDocumentCache::POOL);
+                $container->removeDefinition(OpenApiDocumentCache::INNER_POOL);
             }
         }
     }

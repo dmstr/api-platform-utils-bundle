@@ -48,6 +48,7 @@ final class DiscoveryConfigurationTest extends TestCase
         OpenApiDocumentFilter::class,
         SecurityFilteredOpenApiFactory::class,
         OpenApiDocumentCache::POOL,
+        OpenApiDocumentCache::INNER_POOL,
         OpenApiDocumentCache::class,
         SwaggerUiPreselectionProcessor::class,
         OpenApiDocsCacheHeadersListener::class,

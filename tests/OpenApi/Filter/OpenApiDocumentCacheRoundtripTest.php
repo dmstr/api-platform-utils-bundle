@@ -19,6 +19,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\AbstractAdapter;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 use Symfony\Component\Cache\Adapter\PhpFilesAdapter;
+use Symfony\Component\Cache\Adapter\TagAwareAdapter;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
@@ -42,23 +43,60 @@ final class OpenApiDocumentCacheRoundtripTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{0: string}>
+     * @return iterable<string, array{0: string, 1?: bool}>
      */
     public static function adapters(): iterable
     {
         yield 'filesystem' => [FilesystemAdapter::class];
         yield 'php files' => [PhpFilesAdapter::class];
+        yield 'tag-aware filesystem' => [FilesystemAdapter::class, true];
+        yield 'tag-aware php files' => [PhpFilesAdapter::class, true];
+    }
+
+    /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function storageAdapters(): iterable
+    {
+        yield 'filesystem' => [FilesystemAdapter::class];
+        yield 'php files' => [PhpFilesAdapter::class];
+    }
+
+    /**
+     * Another process (another adapter instance on the same storage) that
+     * does not know any key drops both stages through the tag; the tag
+     * versions live in the same storage.
+     */
+    #[DataProvider('storageAdapters')]
+    public function testTagInvalidationFromAnotherInstanceDropsBothStages(string $adapterClass): void
+    {
+        $grantSet = new GrantSet(['security:admin' => true]);
+        $this->cache($adapterClass, true)->unfiltered([], static fn (): OpenApi => OpenApiFilterFixture::document());
+        $this->cache($adapterClass, true)->filtered([], $grantSet, static fn (): OpenApi => OpenApiFilterFixture::document());
+        $this->cache($adapterClass, true)->unfiltered([], static fn (): OpenApi => self::fail('expected a hit from disk'));
+
+        self::assertTrue($this->pool($adapterClass, true)->invalidateTags([OpenApiDocumentCache::TAG]));
+
+        $builds = 0;
+        $build = static function () use (&$builds): OpenApi {
+            ++$builds;
+
+            return OpenApiFilterFixture::document();
+        };
+        $this->cache($adapterClass, true)->unfiltered([], $build);
+        $this->cache($adapterClass, true)->filtered([], $grantSet, $build);
+        self::assertSame(2, $builds);
     }
 
     #[DataProvider('adapters')]
-    public function testUnfilteredDocumentSurvivesTheRoundtrip(string $adapterClass): void
+    public function testUnfilteredDocumentSurvivesTheRoundtrip(string $adapterClass, bool $tagAware = false): void
     {
         $document = self::richDocument();
         $expected = OpenApiFilterFixture::json($document);
 
-        $this->cache($adapterClass)->unfiltered([], static fn (): OpenApi => $document);
+        $this->cache($adapterClass, $tagAware)->unfiltered([], static fn (): OpenApi => $document);
 
-        $restored = $this->cache($adapterClass)->unfiltered([], static fn (): OpenApi => self::fail('expected a hit from disk'));
+        $restored = $this->cache($adapterClass, $tagAware)->unfiltered([], static fn (): OpenApi => self::fail('expected a hit from disk'));
 
         self::assertNotSame($document, $restored);
         self::assertInstanceOf(\ArrayObject::class, $restored->getComponents()->getSchemas());
@@ -66,7 +104,7 @@ final class OpenApiDocumentCacheRoundtripTest extends TestCase
     }
 
     #[DataProvider('adapters')]
-    public function testFilteredDocumentSurvivesTheRoundtrip(string $adapterClass): void
+    public function testFilteredDocumentSurvivesTheRoundtrip(string $adapterClass, bool $tagAware = false): void
     {
         $grantSet = new GrantSet(
             ['security:admin' => false],
@@ -79,8 +117,8 @@ final class OpenApiDocumentCacheRoundtripTest extends TestCase
         $filtered = (new OpenApiDocumentFilter())->filter(self::richDocument(), $grantSet);
         $expected = OpenApiFilterFixture::json($filtered);
 
-        $this->cache($adapterClass)->filtered([], $grantSet, static fn (): OpenApi => $filtered);
-        $restored = $this->cache($adapterClass)->filtered([], $grantSet, static fn (): OpenApi => self::fail('expected a hit from disk'));
+        $this->cache($adapterClass, $tagAware)->filtered([], $grantSet, static fn (): OpenApi => $filtered);
+        $restored = $this->cache($adapterClass, $tagAware)->filtered([], $grantSet, static fn (): OpenApi => self::fail('expected a hit from disk'));
 
         self::assertSame($expected, OpenApiFilterFixture::json($restored));
         self::assertSame(['GET /api/health', 'GET /api/things', 'GET /api/things/{id}'], OpenApiFilterFixture::operationList($restored));
@@ -129,12 +167,21 @@ final class OpenApiDocumentCacheRoundtripTest extends TestCase
      *
      * @param class-string<AbstractAdapter> $adapterClass
      */
-    private function cache(string $adapterClass): OpenApiDocumentCache
+    private function cache(string $adapterClass, bool $tagAware = false): OpenApiDocumentCache
+    {
+        return new OpenApiDocumentCache($this->pool($adapterClass, $tagAware), 'build-a', 3600);
+    }
+
+    /**
+     * @param class-string<AbstractAdapter> $adapterClass
+     */
+    private function pool(string $adapterClass, bool $tagAware): AbstractAdapter|TagAwareAdapter
     {
         $adapter = PhpFilesAdapter::class === $adapterClass
             ? new PhpFilesAdapter('openapi', 0, $this->directory, true)
             : new FilesystemAdapter('openapi', 0, $this->directory);
 
-        return new OpenApiDocumentCache($adapter, 'build-a', 3600);
+        // like the bundle's default pool: tag versions in the same storage
+        return $tagAware ? new TagAwareAdapter($adapter) : $adapter;
     }
 }

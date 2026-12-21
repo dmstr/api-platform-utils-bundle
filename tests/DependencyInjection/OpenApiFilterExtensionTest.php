@@ -14,6 +14,7 @@ use Dmstr\ApiPlatformUtils\OpenApi\SecurityFilteredOpenApiFactory;
 use Dmstr\ApiPlatformUtils\Service\OperationAccessDecider;
 use Dmstr\ApiPlatformUtils\Service\OperationSecurityEvaluator;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Cache\Adapter\TagAwareAdapter;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -35,6 +36,7 @@ final class OpenApiFilterExtensionTest extends TestCase
 
     private const array CACHE_SERVICES = [
         OpenApiDocumentCache::POOL,
+        OpenApiDocumentCache::INNER_POOL,
         OpenApiDocumentCache::class,
         OpenApiDocsCacheHeadersListener::class,
     ];
@@ -108,10 +110,23 @@ final class OpenApiFilterExtensionTest extends TestCase
             self::assertTrue($container->hasDefinition($id), $id);
         }
 
+        // the storage: a system cache pool, known to the clearers by the pool's id
+        $inner = $container->getDefinition(OpenApiDocumentCache::INNER_POOL);
+        self::assertInstanceOf(ChildDefinition::class, $inner);
+        self::assertSame('cache.system', $inner->getParent());
+        self::assertTrue($inner->hasTag('cache.pool'));
+        self::assertSame([['name' => OpenApiDocumentCache::POOL]], $inner->getTag('cache.pool'));
+
+        // the pool: tag-aware around the storage, tag versions in the same storage
         $pool = $container->getDefinition(OpenApiDocumentCache::POOL);
-        self::assertInstanceOf(ChildDefinition::class, $pool);
-        self::assertSame('cache.system', $pool->getParent());
-        self::assertTrue($pool->hasTag('cache.pool'));
+        self::assertNotInstanceOf(ChildDefinition::class, $pool);
+        self::assertSame(TagAwareAdapter::class, $pool->getClass());
+        self::assertFalse($pool->hasTag('cache.pool'));
+        $storage = $pool->getArgument(0);
+        self::assertInstanceOf(Reference::class, $storage);
+        self::assertSame(OpenApiDocumentCache::INNER_POOL, (string) $storage);
+        self::assertNull($pool->getArgument(1));
+        self::assertSame([['pool' => OpenApiDocumentCache::POOL]], $pool->getTag('cache.taggable'));
 
         $cache = $container->getDefinition(OpenApiDocumentCache::class);
         self::assertSame(OpenApiDocumentCache::POOL, (string) $cache->getArgument('$pool'));
@@ -147,6 +162,7 @@ final class OpenApiFilterExtensionTest extends TestCase
         self::assertSame(0, $container->getParameter('dmstr_api_platform_utils.openapi.cache_lifetime'));
         self::assertFalse($container->hasDefinition(OpenApiDocumentCache::class));
         self::assertFalse($container->hasDefinition(OpenApiDocumentCache::POOL));
+        self::assertFalse($container->hasDefinition(OpenApiDocumentCache::INNER_POOL));
         self::assertTrue($container->hasDefinition(SecurityFilteredOpenApiFactory::class));
         self::assertTrue($container->hasDefinition(OpenApiDocsCacheHeadersListener::class));
     }
