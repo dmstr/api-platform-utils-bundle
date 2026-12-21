@@ -61,6 +61,19 @@ final class EmptyObjectPathResolverTest extends TestCase
         self::assertSame(1, $builds);
     }
 
+    public function testAnotherContainerBuildReadsTheSchemaAgain(): void
+    {
+        $builds = 0;
+        $pool = new ArrayAdapter();
+        $factory = self::factory(['settings' => ['type' => 'object']], $builds);
+
+        (new EmptyObjectPathResolver($factory, $pool, 'build-1'))->resolve('App\\Thing');
+        (new EmptyObjectPathResolver($factory, $pool, 'build-1'))->resolve('App\\Thing');
+        (new EmptyObjectPathResolver($factory, $pool, 'build-2'))->resolve('App\\Thing');
+
+        self::assertSame(2, $builds);
+    }
+
     public function testAClassWithoutObjectPropertiesIsCachedAsEmpty(): void
     {
         $builds = 0;

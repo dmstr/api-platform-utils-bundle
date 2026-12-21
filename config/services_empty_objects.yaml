@@ -7,9 +7,8 @@ services:
         public: false
 
     # Object paths per class, in the life cycle of the system cache (cleared
-    # by cache:clear, versioned by the container build). In debug mode the
-    # extension replaces the pool with an in-memory one, so a changed schema
-    # is read again on the next request.
+    # by cache:clear). In debug mode the extension replaces the pool with an
+    # in-memory one, so a changed schema is read again on the next request.
     dmstr_api_platform_utils.cache.empty_objects:
         parent: cache.system
         tags: ['cache.pool']
@@ -20,6 +19,9 @@ services:
         arguments:
             $schemaFactory: !service_closure '@api_platform.json_schema.schema_factory'
             $cache: '@dmstr_api_platform_utils.cache.empty_objects'
+            # set by the extension to the runtime parameter container.build_id
+            # (it does not exist at compile time): part of the cache key
+            $buildId: ~
             $logger: '@?logger'
 
     # Keeps the marker of an embedded resource when its parent is normalised.

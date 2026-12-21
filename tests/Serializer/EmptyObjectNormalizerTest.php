@@ -11,6 +11,7 @@ use ApiPlatform\Metadata\Operation;
 use Dmstr\ApiPlatformUtils\Serializer\EmptyObject;
 use Dmstr\ApiPlatformUtils\Serializer\EmptyObjectNormalizer;
 use Dmstr\ApiPlatformUtils\Service\EmptyObjectPathResolver;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -51,6 +52,24 @@ final class EmptyObjectNormalizerTest extends TestCase
         self::assertSame($data, $this->normalize(new \stdClass(), $data));
     }
 
+    #[DataProvider('otherFormats')]
+    public function testOtherFormatsAndFormatlessCallsAreNotTouched(?string $format): void
+    {
+        $data = ['settings' => [], 'profile' => ['limits' => []]];
+
+        self::assertSame($data, $this->normalize(new \stdClass(), $data, format: $format));
+    }
+
+    /**
+     * @return iterable<string, array{?string}>
+     */
+    public static function otherFormats(): iterable
+    {
+        yield 'no format' => [null];
+        yield 'csv' => ['csv'];
+        yield 'jsonhal' => ['jsonhal'];
+    }
+
     public function testANonArrayResultIsPassedThrough(): void
     {
         self::assertSame('/api/things/1', $this->normalize(new \stdClass(), '/api/things/1'));
@@ -69,7 +88,7 @@ final class EmptyObjectNormalizerTest extends TestCase
         self::assertEquals(new EmptyObject(), $normalized['settings']);
     }
 
-    private function normalize(object $data, mixed $innerResult, ?string &$class = null): mixed
+    private function normalize(object $data, mixed $innerResult, ?string &$class = null, ?string $format = 'json'): mixed
     {
         $inner = $this->createStub(NormalizerInterface::class);
         $inner->method('normalize')->willReturn($innerResult);
@@ -97,6 +116,6 @@ final class EmptyObjectNormalizerTest extends TestCase
         return (new EmptyObjectNormalizer(
             $inner,
             new EmptyObjectPathResolver(static fn (): SchemaFactoryInterface => $factory, new ArrayAdapter()),
-        ))->normalize($data, 'json');
+        ))->normalize($data, $format);
     }
 }

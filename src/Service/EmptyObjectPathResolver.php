@@ -34,7 +34,10 @@ use Psr\Log\LoggerInterface;
  *
  * Cost: one schema build per class and container build. The result is kept
  * in memory for the process and in the cache pool across requests; the
- * schema factory is created only on a cache miss.
+ * schema factory is created only on a cache miss. The container build id is
+ * part of the cache key, so a rebuilt container (a deploy, a corrected
+ * schema) never reads the paths of the previous build, also where the pool
+ * itself is not versioned.
  */
 final class EmptyObjectPathResolver
 {
@@ -49,6 +52,7 @@ final class EmptyObjectPathResolver
     public function __construct(
         private readonly \Closure $schemaFactory,
         private readonly CacheItemPoolInterface $cache,
+        private readonly string $buildId = '',
         private readonly ?LoggerInterface $logger = null,
     ) {
     }
@@ -66,7 +70,7 @@ final class EmptyObjectPathResolver
      */
     private function load(string $class): array
     {
-        $item = $this->cache->getItem(self::CACHE_KEY_PREFIX . hash('xxh128', $class));
+        $item = $this->cache->getItem(self::CACHE_KEY_PREFIX . hash('xxh128', $this->buildId . '|' . $class));
         if ($item->isHit() && \is_array($paths = $item->get())) {
             return $paths;
         }

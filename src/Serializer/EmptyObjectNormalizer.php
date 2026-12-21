@@ -34,6 +34,14 @@ final class EmptyObjectNormalizer implements NormalizerInterface, DenormalizerIn
 {
     use DecoratedItemNormalizerTrait;
 
+    /**
+     * The generic item normalizer also serves every format without one of
+     * its own, and plain `normalize()` calls without a format, whose result
+     * is PHP data that code may compare or store: only encoded JSON gets the
+     * marker.
+     */
+    private const FORMATS = ['json' => true, 'jsonld' => true];
+
     /** Namespace marker of Doctrine proxy classes (ORM < 3 without native lazy objects). */
     private const PROXY_MARKER = '\\__CG__\\';
 
@@ -47,7 +55,7 @@ final class EmptyObjectNormalizer implements NormalizerInterface, DenormalizerIn
     {
         $normalized = $this->decorated->normalize($data, $format, $context);
 
-        if (!\is_array($normalized) || !\is_object($data)) {
+        if (!isset(self::FORMATS[$format ?? '']) || !\is_array($normalized) || !\is_object($data)) {
             return $normalized;
         }
 

@@ -9,6 +9,7 @@ use ApiPlatform\Doctrine\Orm\Filter\SortFilter;
 use Dmstr\ApiPlatformUtils\DependencyInjection\Compiler\OpenApiCachePoolPass;
 use Dmstr\ApiPlatformUtils\OpenApi\Filter\OpenApiDocumentCache;
 use Dmstr\ApiPlatformUtils\OpenApi\OpenApiDocumentInvalidator;
+use Dmstr\ApiPlatformUtils\Service\EmptyObjectPathResolver;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\FileLocator;
@@ -111,6 +112,8 @@ class ApiPlatformUtilsExtension extends Extension
         // object, so the response matches the resource's own schema.
         if ($config['empty_objects']['enabled']) {
             $loader->load('services_empty_objects.yaml');
+            $container->getDefinition(EmptyObjectPathResolver::class)
+                ->setArgument('$buildId', new Parameter('container.build_id'));
 
             // Debug: schemas change without a container rebuild (edited
             // schema files), so the paths live for one process only.
