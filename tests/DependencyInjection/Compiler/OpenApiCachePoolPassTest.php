@@ -1,5 +1,5 @@
 <?php
-// file generated with AI assistance: Claude Code - 2026-12-21 11:33:41 UTC
+// file generated with AI assistance: Claude Opus 5.5 - 2026-12-21 11:33:41 UTC
 
 declare(strict_types=1);
 

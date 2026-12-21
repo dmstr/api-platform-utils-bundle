@@ -1,5 +1,5 @@
 <?php
-// file generated with AI assistance: Claude Code - 2026-12-21 11:33:41 UTC
+// file generated with AI assistance: Claude Opus 5.5 - 2026-12-21 11:33:41 UTC
 
 declare(strict_types=1);
 
@@ -96,11 +96,17 @@ final class OpenApiDocumentInvalidatorTest extends TestCase
 
     public function testPoolThatIsNotTagAwareIsRefused(): void
     {
-        $this->expectException(CachePoolNotTagAwareException::class);
-        $this->expectExceptionMessage(\sprintf('the cache pool "%s" (%s) is not tag-aware', OpenApiDocumentCache::POOL, ArrayAdapter::class));
-        $this->expectExceptionMessage('"dmstr_api_platform_utils.openapi.cache_pool"');
+        try {
+            (new OpenApiDocumentInvalidator(new ArrayAdapter()))->invalidate();
+            self::fail('No CachePoolNotTagAwareException was thrown.');
+        } catch (CachePoolNotTagAwareException $e) {
+            $message = $e->getMessage();
+        }
 
-        (new OpenApiDocumentInvalidator(new ArrayAdapter()))->invalidate();
+        self::assertStringContainsString(\sprintf('the cache pool "%s" (%s) is not tag-aware', OpenApiDocumentCache::POOL, ArrayAdapter::class), $message);
+        // right for a replaced service and for a configured pool alike
+        self::assertStringContainsString('Use a tag-aware pool (e.g. a FrameworkBundle cache pool with "tags: true") and set its service id as "dmstr_api_platform_utils.openapi.cache_pool".', $message);
+        self::assertStringNotContainsString('instead of replacing', $message);
     }
 
     public function testFailedInvalidationIsReported(): void

@@ -266,7 +266,7 @@ final class OpenApiFilterExtensionTest extends TestCase
         self::assertTrue($container->hasAlias(OpenApiDocumentInvalidatorInterface::class));
         $alias = $container->getAlias(OpenApiDocumentInvalidatorInterface::class);
         self::assertSame(OpenApiDocumentInvalidator::class, (string) $alias);
-        self::assertTrue($alias->isPublic());
+        self::assertFalse($alias->isPublic());
     }
 
     private function assertOptionalReference(string $id, mixed $argument): void

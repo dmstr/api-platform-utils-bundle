@@ -1,5 +1,5 @@
 <?php
-// file generated with AI assistance: Claude Code - 2026-12-21 11:33:41 UTC
+// file generated with AI assistance: Claude Opus 5.5 - 2026-12-21 11:33:41 UTC
 
 declare(strict_types=1);
 
@@ -41,9 +41,12 @@ interface OpenApiDocumentInvalidatorInterface
      * @throws CachePoolNotTagAwareException when the cache pool in use is
      *                                       not tag-aware (the service
      *                                       `dmstr_api_platform_utils.cache.openapi`
-     *                                       was replaced by such a pool);
-     *                                       configure a tag-aware pool
-     *                                       through `openapi.cache_pool`
+     *                                       was replaced by such a pool, or
+     *                                       `openapi.cache_pool` names such
+     *                                       a pool whose class could not be
+     *                                       checked at container build);
+     *                                       set a tag-aware pool through
+     *                                       `openapi.cache_pool`
      * @throws \RuntimeException             when the pool reports that the
      *                                       invalidation could not be stored
      */

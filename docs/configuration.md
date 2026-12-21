@@ -24,8 +24,8 @@ dmstr_api_platform_utils:
         filter_operations_by_security: true      # no default in the tree, true when unset
         show_object_dependent_operations: true   # no default in the tree, true when unset
     openapi:
-        filter_operations_by_security: ~         # deprecated alias, removed in 0.12.0
-        show_object_dependent_operations: ~      # deprecated alias, removed in 0.12.0
+        filter_operations_by_security: ~         # deprecated alias, removed in 0.13.0
+        show_object_dependent_operations: ~      # deprecated alias, removed in 0.13.0
         cache_lifetime: 3600
         cache_pool: ~                            # the bundle's own pool
     hydra_operations:
@@ -86,7 +86,7 @@ The bundle reads no environment variable by itself. The key command prints this 
 
 ## Deprecated `openapi.*` switches and configuration errors
 
-`openapi.filter_operations_by_security` and `openapi.show_object_dependent_operations` are deprecated aliases of the `discovery.*` keys and will be removed in `0.12.0`. Setting one of them still works and triggers the deprecation `The "<key>" option under "dmstr_api_platform_utils.openapi" is deprecated, use "dmstr_api_platform_utils.discovery.<key>" instead; it will be removed in 0.12.0.` Setting neither triggers no deprecation; the effective value is `discovery.*`, else `openapi.*`, else `true`. `openapi.cache_lifetime` is not deprecated.
+`openapi.filter_operations_by_security` and `openapi.show_object_dependent_operations` are deprecated aliases of the `discovery.*` keys and will be removed in `0.13.0`. Setting one of them still works and triggers the deprecation `The "<key>" option under "dmstr_api_platform_utils.openapi" is deprecated, use "dmstr_api_platform_utils.discovery.<key>" instead; it will be removed in 0.13.0.` Setting neither triggers no deprecation; the effective value is `discovery.*`, else `openapi.*`, else `true`. `openapi.cache_lifetime` is not deprecated.
 
 The container build fails with an `InvalidConfigurationException` when:
 

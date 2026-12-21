@@ -17,7 +17,7 @@ class Configuration implements ConfigurationInterface
      * Deprecation of the openapi.* aliases of the discovery switches,
      * triggered only for a key that is set after all configs are merged.
      */
-    public const string OPENAPI_ALIAS_DEPRECATION = 'The "%node%" option under "%path%" is deprecated, use "dmstr_api_platform_utils.discovery.%node%" instead; it will be removed in 0.12.0.';
+    public const string OPENAPI_ALIAS_DEPRECATION = 'The "%node%" option under "%path%" is deprecated, use "dmstr_api_platform_utils.discovery.%node%" instead; it will be removed in 0.13.0.';
 
     public function getConfigTreeBuilder(): TreeBuilder
     {
@@ -102,16 +102,16 @@ class Configuration implements ConfigurationInterface
                     ->children()
                         ->booleanNode('filter_operations_by_security')
                             ->setDeprecated('dmstr/api-platform-utils-bundle', '0.10.0', self::OPENAPI_ALIAS_DEPRECATION)
-                            ->info('Deprecated alias of discovery.filter_operations_by_security (default: true), removed in 0.12.0. Setting both keys to different values fails the container build.')
+                            ->info('Deprecated alias of discovery.filter_operations_by_security (default: true), removed in 0.13.0. Setting both keys to different values fails the container build.')
                         ->end()
                         ->booleanNode('show_object_dependent_operations')
                             ->setDeprecated('dmstr/api-platform-utils-bundle', '0.10.0', self::OPENAPI_ALIAS_DEPRECATION)
-                            ->info('Deprecated alias of discovery.show_object_dependent_operations (default: true), removed in 0.12.0. Setting both keys to values that cannot be proven equal at build time fails the container build.')
+                            ->info('Deprecated alias of discovery.show_object_dependent_operations (default: true), removed in 0.13.0. Setting both keys to values that cannot be proven equal at build time fails the container build.')
                         ->end()
                         ->integerNode('cache_lifetime')
                             ->defaultValue(3600)
                             ->min(0)
-                            ->info('Seconds the OpenAPI documents are kept in the bundle\'s cache pool (derived from cache.system): the unfiltered document per base_url/spec_version and the filtered document per grant set (never per person). Entries are also invalidated by every container rebuild (container.build_id). 0 disables the cache.')
+                            ->info('Seconds the OpenAPI documents are kept in the bundle\'s cache pool (derived from cache.system), or in the pool set through openapi.cache_pool instead: the unfiltered document per base_url/spec_version and the filtered document per grant set (never per person). Entries are also invalidated by every container rebuild (container.build_id). 0 disables the cache.')
                         ->end()
                         ->scalarNode('cache_pool')
                             ->defaultNull()

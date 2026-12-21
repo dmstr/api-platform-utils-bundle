@@ -100,7 +100,7 @@ final class SettingsUpdater
 }
 ```
 
-The interface is autowirable (a public alias) in every configuration. With `openapi.cache_lifetime: 0` or `discovery.filter_operations_by_security: false` nothing is cached and the call does nothing; it does not throw. It throws:
+The interface is autowirable in every configuration; its alias is private, so inject it instead of fetching it with `$container->get()`. With `openapi.cache_lifetime: 0` or `discovery.filter_operations_by_security: false` nothing is cached and the call does nothing; it does not throw. It throws:
 
 - `Dmstr\ApiPlatformUtils\OpenApi\Exception\CachePoolNotTagAwareException` (a `LogicException`) when the pool in use is not tag-aware, which happens only when the application replaced the service `dmstr_api_platform_utils.cache.openapi` with such a pool, or set `openapi.cache_pool` to a pool whose class the build could not check; set `openapi.cache_pool` to a tag-aware pool instead (see [configuration.md](configuration.md#the-cache-pool-openapicache_pool));
 - a `RuntimeException` when the pool cannot store the invalidation.

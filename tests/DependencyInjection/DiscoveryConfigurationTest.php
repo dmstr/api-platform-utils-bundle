@@ -125,7 +125,7 @@ final class DiscoveryConfigurationTest extends TestCase
             'show_object_dependent_operations' === $key ? $value : true,
         );
         self::assertSame(
-            [\sprintf('Since dmstr/api-platform-utils-bundle 0.10.0: The "%1$s" option under "dmstr_api_platform_utils.openapi" is deprecated, use "dmstr_api_platform_utils.discovery.%1$s" instead; it will be removed in 0.12.0.', $key)],
+            [\sprintf('Since dmstr/api-platform-utils-bundle 0.10.0: The "%1$s" option under "dmstr_api_platform_utils.openapi" is deprecated, use "dmstr_api_platform_utils.discovery.%1$s" instead; it will be removed in 0.13.0.', $key)],
             $this->deprecations,
         );
     }

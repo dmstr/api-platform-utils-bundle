@@ -28,7 +28,7 @@
         "symfony/http-kernel": "^7.0",
         "symfony/event-dispatcher": "^7.0",
         "symfony/uid": "^7.0",
-        "symfony/cache": "^7.0|^8.0",
+        "symfony/cache": "^7.0",
         "symfony/cache-contracts": "^3.0",
         "api-platform/core": "^3.0|^4.0",
         "doctrine/orm": "^2.0|^3.0",

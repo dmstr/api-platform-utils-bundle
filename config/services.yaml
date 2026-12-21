@@ -113,7 +113,6 @@ services:
 
     Dmstr\ApiPlatformUtils\OpenApi\OpenApiDocumentInvalidatorInterface:
         alias: Dmstr\ApiPlatformUtils\OpenApi\OpenApiDocumentInvalidator
-        public: true
 
 # - revised 2026-11-30 (OperationGrantChecker service)
 # - revised 2026-11-30 (DocumentedOperationMap service)
