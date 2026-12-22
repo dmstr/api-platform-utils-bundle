@@ -7,6 +7,7 @@ namespace Dmstr\ApiPlatformUtils\Tests\Kernel;
 
 use ApiPlatform\Symfony\Bundle\ApiPlatformBundle;
 use Dmstr\ApiPlatformUtils\ApiPlatformUtilsBundle;
+use Dmstr\ApiPlatformUtils\Tests\Fixtures\EmptyObject\PreferenceProvider;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
@@ -43,6 +44,17 @@ final class TestKernel extends Kernel
      * every other environment leaves the defaults alone.
      */
     public const string ENV_MARKER_DEFAULTS = 'marker_defaults';
+
+    /**
+     * Environment that also maps {@see self::EMPTY_OBJECT_FIXTURES_DIR} and
+     * registers its state provider.
+     */
+    public const string ENV_EMPTY_OBJECTS = 'empty_objects';
+
+    /** As {@see self::ENV_EMPTY_OBJECTS}, with `empty_objects.enabled: false`. */
+    public const string ENV_EMPTY_OBJECTS_OFF = 'empty_objects_off';
+
+    public const string EMPTY_OBJECT_FIXTURES_DIR = __DIR__ . '/../Fixtures/EmptyObject';
 
     public function registerBundles(): iterable
     {
@@ -115,6 +127,12 @@ final class TestKernel extends Kernel
         if (self::ENV_MARKER_DEFAULTS === $this->environment) {
             $apiPlatform['defaults'] = ['extra_properties' => ['custom_action' => true]];
         }
+        $emptyObjects = \in_array($this->environment, [self::ENV_EMPTY_OBJECTS, self::ENV_EMPTY_OBJECTS_OFF], true);
+        if ($emptyObjects) {
+            $apiPlatform['mapping']['paths'][] = self::EMPTY_OBJECT_FIXTURES_DIR;
+            $apiPlatform['formats'] = ['jsonld' => ['application/ld+json'], 'json' => ['application/json']];
+            $container->services()->set(PreferenceProvider::class)->tag('api_platform.state_provider');
+        }
         $container->extension('api_platform', $apiPlatform);
 
         $container->extension('dmstr_api_platform_utils', [
@@ -122,6 +140,7 @@ final class TestKernel extends Kernel
                 // 32 bytes, test value only
                 'key' => str_repeat('k', 32),
             ],
+            'empty_objects' => ['enabled' => self::ENV_EMPTY_OBJECTS_OFF !== $this->environment],
         ]);
 
         $container->services()

@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Response shape**: an empty PHP array is serialised as `{}` instead of `[]` in JSON and JSON-LD responses wherever the output schema of the resource declares the property as `type: object` (new key `empty_objects.enabled`, default `true`). The response now matches the schema; a client that relied on `[]` for an empty map sets `empty_objects.enabled: false`. Decided by the schema alone, no attribute on the resource; empty lists stay `[]`. Covers items, collection members, embedded resources and nested inline `properties`. See [docs/schema-enhancements.md](docs/schema-enhancements.md#empty-objects-in-responses-empty_objects).
+
+### Fixed
+
+- `AddHydraOperationsSubscriber` re-encoded JSON-LD bodies from an associative decode when it appended `hydra:operation`, which wrote every empty JSON object of the body back as `[]`. The body is now decoded as objects and keeps `{}` and `[]` as they came.
+
 ## 0.12.0 (2026-12-21)
 
 The OpenAPI document cache can be dropped on request: `OpenApiDocumentInvalidatorInterface::invalidate()` drops the unfiltered and every filtered document through a cache tag, and the new key `openapi.cache_pool` keeps the documents in a tag-aware pool of the application, e.g. a store shared by web and worker processes. Nothing changes with the default configuration; consumer action only for applications that replaced the service `dmstr_api_platform_utils.cache.openapi` or set `openapi.cache_pool`, see [docs/upgrading.md](docs/upgrading.md#011x-to-0120). UUID lookups work on PostgreSQL: `UuidSearchFilter` binds UUID lists per platform, and `UuidResolver` resolves partial `guid` ids there through native SQL (the same fix as 0.6.1 for the 0.6 line). The deprecated `openapi.*` aliases of the discovery switches stay until 0.13.0.

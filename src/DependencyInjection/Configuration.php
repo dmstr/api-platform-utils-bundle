@@ -77,6 +77,17 @@ class Configuration implements ConfigurationInterface
                     ->end()
                 ->end()
 
+                // Empty maps serialised as {} where the schema says object
+                ->arrayNode('empty_objects')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->booleanNode('enabled')
+                            ->defaultTrue()
+                            ->info('Serialise an empty PHP array as `{}` instead of `[]` in JSON and JSON-LD responses wherever the output schema of the resource declares the property as `type: object` (JSON columns mapped to `array`). Decided by the schema alone, no attribute on the resource; empty lists stay `[]`.')
+                        ->end()
+                    ->end()
+                ->end()
+
                 // Discovery documents filtered per caller: OpenAPI document,
                 // Hydra documentation and API entrypoint, switched together.
                 // The booleans carry no default value so that an unset key

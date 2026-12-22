@@ -30,6 +30,27 @@ dmstr_api_platform_utils:
 
 Only collection operations are affected; item responses keep the plain IRI, because forms edit relations as `iri-reference` strings and API Platform rejects nested documents on write. Each embedded label initialises the related entity, one query per distinct related row and page unless the collection query fetch-joins it.
 
+## Empty objects in responses (`empty_objects`)
+
+PHP has one `array` for lists and maps, so a JSON column mapped to `array` is serialised as `{"a": 1}` when filled and as `[]` when empty. The schema says `type: object`, the response then violates it, and a client that validates records against the schema reports "must be of type object" on correct data. With `empty_objects.enabled` (default `true`), an empty array becomes `{}` wherever the output schema of the resource declares the property as an object:
+
+```json
+"settings": {}, "tags": []
+```
+
+No attribute or tag is needed on the resource. The decision comes from the schema `api_platform.json_schema.schema_factory` builds, with all its decorators, so whatever makes the schema say `object` is enough: `#[ApiProperty(schema: ['type' => 'object'])]`, a PHPDoc type like `array<string, mixed>`, or a schema another bundle puts in place of the property.
+
+Rules:
+
+- A property counts when its `type` is `object`, or `object` together with `null`. `array`, a schema with only `anyOf`/`oneOf`, and `$ref` do not count; an empty list stays `[]`.
+- Nested properties are followed through inline `properties`. Objects inside list items (`items`) and under `additionalProperties` are not.
+- Formats `json` and `jsonld`: items, collection members and embedded resources. HAL and JSON:API are not covered.
+- A property the schema declares as `array` although it holds a map is not changed; correct its schema first.
+
+`EmptyObjectNormalizer` decorates the item normalizers of both formats. The object paths of a class are read from the schema once and kept in the pool `dmstr_api_platform_utils.cache.empty_objects` (a child of `cache.system`, in-memory in debug mode); the schema factory is not even created on a request served from that pool. A class without object properties costs one array lookup per normalised object.
+
+The same release fixes `AddHydraOperationsSubscriber`, which decoded JSON-LD bodies associatively to append `hydra:operation` and thereby wrote every empty object of the body back as `[]`.
+
 ## Invalid defaults in schemas (`schema_default_cleanup`)
 
 API Platform derives a property's `default` in the JSON/OpenAPI schema from the PHP property initializer. `private string $slug = '';` next to a slug `#[Assert\Regex]` therefore produces `default: ""` that the property's own `pattern` rejects, and a form client that fills in schema defaults shows a validation error before anyone typed. With `schema_default_cleanup.enabled` (default `true`), `InvalidDefaultSchemaDecorator` decorates `api_platform.json_schema.schema_factory` and removes a `default` that the property's own schema rejects. Valid defaults are untouched.

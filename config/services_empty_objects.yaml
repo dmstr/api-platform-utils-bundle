@@ -1,0 +1,50 @@
+# file generated with AI assistance: Claude Code - 2026-12-21 23:58:00 UTC
+
+services:
+    _defaults:
+        autowire: false
+        autoconfigure: false
+        public: false
+
+    # Object paths per class, in the life cycle of the system cache (cleared
+    # by cache:clear). In debug mode the extension replaces the pool with an
+    # in-memory one, so a changed schema is read again on the next request.
+    dmstr_api_platform_utils.cache.empty_objects:
+        parent: cache.system
+        tags: ['cache.pool']
+
+    # The schema factory is passed as a closure: it is created only when a
+    # class is not in the pool yet, never on a request served from the cache.
+    Dmstr\ApiPlatformUtils\Service\EmptyObjectPathResolver:
+        arguments:
+            $schemaFactory: !service_closure '@api_platform.json_schema.schema_factory'
+            $cache: '@dmstr_api_platform_utils.cache.empty_objects'
+            # set by the extension to the runtime parameter container.build_id
+            # (it does not exist at compile time): part of the cache key
+            $buildId: ~
+            $logger: '@?logger'
+
+    # Keeps the marker of an embedded resource when its parent is normalised.
+    # Ahead of every normalizer that could claim a \Traversable.
+    Dmstr\ApiPlatformUtils\Serializer\EmptyObjectPassThroughNormalizer:
+        tags:
+            - { name: 'serializer.normalizer', priority: 64 }
+
+    # One decorator per format. A decorator takes over the inner service's
+    # serializer.normalizer tag (DecoratorServicePass), so no tag is set
+    # here; a format the application does not enable is skipped.
+    dmstr_api_platform_utils.empty_object_normalizer.json:
+        class: Dmstr\ApiPlatformUtils\Serializer\EmptyObjectNormalizer
+        decorates: 'api_platform.serializer.normalizer.item'
+        decoration_on_invalid: ignore
+        arguments:
+            $decorated: '@.inner'
+            $pathResolver: '@Dmstr\ApiPlatformUtils\Service\EmptyObjectPathResolver'
+
+    dmstr_api_platform_utils.empty_object_normalizer.jsonld:
+        class: Dmstr\ApiPlatformUtils\Serializer\EmptyObjectNormalizer
+        decorates: 'api_platform.jsonld.normalizer.item'
+        decoration_on_invalid: ignore
+        arguments:
+            $decorated: '@.inner'
+            $pathResolver: '@Dmstr\ApiPlatformUtils\Service\EmptyObjectPathResolver'
